@@ -751,8 +751,6 @@ var UPGRADE6_STRINGS = {
     addonOpenRepoTip: "Open repository on GitHub",
     addonUninstallTip: "Uninstall this item",
     addonContext7Desc: "Context7 fetches current official library and framework docs on demand via MCP. The AI can check API details as it writes code and avoid outdated calls.",
-    addonCodegraphDesc: "CodeGraph uses Tree-sitter syntax trees (ASTs) to build a local call graph. The AI can trace symbols, find their callers, and assess a change\u2019s impact across a large repository without reading every file.",
-    addonSuperpowersDesc: "Superpowers loads a structured engineering workflow (Plan \u2192 TDD \u2192 Debug \u2192 Code Review) so the AI plans its edits, tests them, and reviews the result.",
     addonFrontendDesc: "Anthropic Frontend Design loads Anthropic\u2019s official UI/UX skill into Antigravity to help the AI create distinctive layouts, choose typography, and refine visual details without extra dependencies."
   },
   vi: {
@@ -763,8 +761,6 @@ var UPGRADE6_STRINGS = {
     addonOpenRepoTip: "M\u1EDF kho m\xE3 ngu\u1ED3n tr\xEAn GitHub",
     addonUninstallTip: "G\u1EE1 c\xE0i \u0111\u1EB7t m\u1EE5c n\xE0y",
     addonContext7Desc: "Context7 d\xF9ng MCP \u0111\u1EC3 l\u1EA5y t\xE0i li\u1EC7u ch\xEDnh th\u1EE9c m\u1EDBi nh\u1EA5t c\u1EE7a th\u01B0 vi\u1EC7n v\xE0 framework khi c\u1EA7n. AI c\xF3 th\u1EC3 tra c\xE1ch d\xF9ng API ngay l\xFAc vi\u1EBFt m\xE3 \u0111\u1EC3 tr\xE1nh d\xF9ng c\xFA ph\xE1p c\u0169.",
-    addonCodegraphDesc: "CodeGraph d\xF9ng c\xE2y c\xFA ph\xE1p (AST) do Tree-sitter t\u1EA1o \u0111\u1EC3 x\xE2y d\u1EF1ng \u0111\u1ED3 th\u1ECB l\u1EDDi g\u1ECDi ngay tr\xEAn m\xE1y. AI c\xF3 th\u1EC3 l\u1EA7n theo c\xE1c k\xFD hi\u1EC7u trong m\xE3, t\xECm h\xE0m g\u1ECDi ch\xFAng v\xE0 \u0111\xE1nh gi\xE1 ph\u1EA1m vi \u1EA3nh h\u01B0\u1EDFng c\u1EE7a thay \u0111\u1ED5i trong kho m\xE3 l\u1EDBn m\xE0 kh\xF4ng c\u1EA7n \u0111\u1ECDc t\u1EEBng t\u1EC7p.",
-    addonSuperpowersDesc: "Superpowers n\u1EA1p quy tr\xECnh ph\xE1t tri\u1EC3n theo t\u1EEBng b\u01B0\u1EDBc (L\u1EADp k\u1EBF ho\u1EA1ch \u2192 TDD \u2192 G\u1EE1 l\u1ED7i \u2192 R\xE0 so\xE1t m\xE3), gi\xFAp AI l\xEAn k\u1EBF ho\u1EA1ch tr\u01B0\u1EDBc khi s\u1EEDa v\xE0 ki\u1EC3m tra l\u1EA1i m\xE3 sau \u0111\xF3.",
     addonFrontendDesc: "Anthropic Frontend Design n\u1EA1p skill UI/UX ch\xEDnh th\u1EE9c c\u1EE7a Anthropic v\xE0o Antigravity, gi\xFAp AI t\u1EA1o b\u1ED1 c\u1EE5c c\xF3 n\xE9t ri\xEAng, ch\u1ECDn ki\u1EC3u ch\u1EEF ph\xF9 h\u1EE3p v\xE0 trau chu\u1ED1t giao di\u1EC7n m\xE0 kh\xF4ng c\u1EA7n th\xEAm th\u01B0 vi\u1EC7n."
   },
   zh: {
@@ -775,8 +771,6 @@ var UPGRADE6_STRINGS = {
     addonOpenRepoTip: "\u5728 GitHub \u4E0A\u6253\u5F00\u4ED3\u5E93",
     addonUninstallTip: "\u5378\u8F7D\u6B64\u9879\u76EE",
     addonContext7Desc: "Context7 \u901A\u8FC7 MCP \u6309\u9700\u83B7\u53D6\u5E93\u548C\u6846\u67B6\u7684\u6700\u65B0\u5B98\u65B9\u6587\u6863\uFF0C\u8BA9 AI \u5728\u7F16\u5199\u4EE3\u7801\u65F6\u6838\u5B9E API \u7528\u6CD5\uFF0C\u907F\u514D\u6CBF\u7528\u8FC7\u65F6\u7684\u8C03\u7528\u65B9\u5F0F\u3002",
-    addonCodegraphDesc: "CodeGraph \u4F7F\u7528 Tree-sitter \u89E3\u6790\u51FA\u7684\u62BD\u8C61\u8BED\u6CD5\u6811\uFF08AST\uFF09\u5728\u672C\u5730\u6784\u5EFA\u8C03\u7528\u56FE\u3002AI \u65E0\u9700\u9010\u4E2A\u8BFB\u53D6\u6587\u4EF6\uFF0C\u5C31\u80FD\u5728\u5927\u578B\u4EE3\u7801\u5E93\u4E2D\u8FFD\u8E2A\u7B26\u53F7\u3001\u67E5\u627E\u8C03\u7528\u65B9\u5E76\u8BC4\u4F30\u6539\u52A8\u7684\u5F71\u54CD\u8303\u56F4\u3002",
-    addonSuperpowersDesc: "Superpowers \u52A0\u8F7D\u5206\u6B65\u9AA4\u7684\u5DE5\u7A0B\u6D41\u7A0B\uFF08\u89C4\u5212 \u2192 \u6D4B\u8BD5\u9A71\u52A8\u5F00\u53D1 \u2192 \u8C03\u8BD5 \u2192 \u4EE3\u7801\u5BA1\u67E5\uFF09\uFF0C\u8BA9 AI \u5148\u89C4\u5212\u518D\u52A8\u624B\uFF0C\u5E76\u5BF9\u6539\u52A8\u8FDB\u884C\u6D4B\u8BD5\u548C\u5BA1\u67E5\u3002",
     addonFrontendDesc: "Anthropic Frontend Design \u5C06 Anthropic \u5B98\u65B9\u7684 UI/UX \u8BBE\u8BA1\u6280\u80FD\u52A0\u8F7D\u5230 Antigravity\uFF0C\u5E2E\u52A9 AI \u8BBE\u8BA1\u6709\u8FA8\u8BC6\u5EA6\u7684\u5E03\u5C40\u3001\u4F18\u5316\u5B57\u4F53\u6392\u7248\u5E76\u6253\u78E8\u754C\u9762\u7EC6\u8282\uFF0C\u65E0\u9700\u5F15\u5165\u989D\u5916\u4F9D\u8D56\u3002"
   },
   es: {
@@ -787,8 +781,6 @@ var UPGRADE6_STRINGS = {
     addonOpenRepoTip: "Abrir el repositorio en GitHub",
     addonUninstallTip: "Desinstalar este elemento",
     addonContext7Desc: "Context7 obtiene bajo demanda la documentaci\xF3n oficial m\xE1s reciente de bibliotecas y frameworks a trav\xE9s de MCP. As\xED, la IA puede comprobar c\xF3mo se usa una API y evitar llamadas obsoletas.",
-    addonCodegraphDesc: "CodeGraph usa los \xE1rboles de sintaxis abstracta (AST) de Tree-sitter para crear un grafo de llamadas local. As\xED, la IA puede rastrear s\xEDmbolos, localizar el c\xF3digo que los invoca y evaluar el impacto de un cambio en un repositorio grande sin leer cada archivo.",
-    addonSuperpowersDesc: "Superpowers incorpora un flujo de ingenier\xEDa por etapas (Planificaci\xF3n \u2192 TDD \u2192 Depuraci\xF3n \u2192 Revisi\xF3n de c\xF3digo) para que la IA planifique los cambios, los pruebe y revise el resultado.",
     addonFrontendDesc: "Anthropic Frontend Design carga en Antigravity la habilidad oficial de dise\xF1o UI/UX de Anthropic para que la IA cree composiciones con personalidad, elija la tipograf\xEDa y cuide los detalles visuales sin a\xF1adir dependencias."
   },
   fr: {
@@ -799,8 +791,6 @@ var UPGRADE6_STRINGS = {
     addonOpenRepoTip: "Ouvrir le d\xE9p\xF4t sur GitHub",
     addonUninstallTip: "D\xE9sinstaller cet \xE9l\xE9ment",
     addonContext7Desc: "Context7 r\xE9cup\xE8re \xE0 la demande, via MCP, la documentation officielle \xE0 jour des biblioth\xE8ques et des frameworks. L\u2019IA peut ainsi v\xE9rifier l\u2019usage d\u2019une API et \xE9viter les appels obsol\xE8tes.",
-    addonCodegraphDesc: "CodeGraph construit un graphe d\u2019appels local \xE0 partir des arbres syntaxiques abstraits (AST) de Tree-sitter. L\u2019IA peut ainsi suivre les symboles, identifier le code qui les appelle et \xE9valuer l\u2019impact d\u2019une modification dans un grand d\xE9p\xF4t sans lire chaque fichier.",
-    addonSuperpowersDesc: "Superpowers charge une m\xE9thode de d\xE9veloppement par \xE9tapes (Planification \u2192 TDD \u2192 D\xE9bogage \u2192 Revue de code) pour que l\u2019IA pr\xE9pare ses modifications, les teste et en v\xE9rifie le r\xE9sultat.",
     addonFrontendDesc: "Anthropic Frontend Design charge dans Antigravity la comp\xE9tence officielle de conception UI/UX d\u2019Anthropic. L\u2019IA peut ainsi cr\xE9er des mises en page originales, soigner la typographie et affiner les d\xE9tails visuels sans ajouter de d\xE9pendances."
   }
 };
@@ -1174,7 +1164,6 @@ var WEBVIEW_STRINGS = {
 };
 
 // src/addons.ts
-import { execFile as execFile2 } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -1684,17 +1673,6 @@ var CATALOG = {
     repoUrl: "https://github.com/upstash/context7",
     config: { command: "npx", args: ["-y", "@upstash/context7-mcp"] }
   },
-  codegraph: {
-    name: "CodeGraph",
-    kind: "mcp",
-    repoUrl: "https://github.com/colbymchenry/codegraph",
-    config: { command: "npx", args: ["-y", "@colbymchenry/codegraph", "serve", "--mcp"] }
-  },
-  superpowers: {
-    name: "Superpowers",
-    kind: "plugin",
-    repoUrl: "https://github.com/obra/superpowers"
-  },
   "frontend-design": {
     name: "Frontend Design",
     kind: "skill",
@@ -1708,19 +1686,6 @@ var ACTIVE_SKILL_DIR = join2(AGY_DIR, "skills", "frontend-design");
 var DISABLED_SKILL_DIR = join2(DATA_DIR, "disabled-skills", "frontend-design");
 var MAX_SKILL_BYTES = 256 * 1024;
 var lastErrors = /* @__PURE__ */ new Map();
-function resolveAgyCandidates() {
-  const candidates = [];
-  if (process.platform === "win32") {
-    const localAppData = process.env.LOCALAPPDATA || join2(homedir2(), "AppData", "Local");
-    candidates.push(join2(localAppData, "agy", "bin", "agy.exe"));
-    candidates.push(join2(homedir2(), ".gemini", "bin", "agy.exe"));
-  } else {
-    candidates.push(join2(homedir2(), ".gemini", "bin", "agy"));
-    candidates.push("/usr/local/bin/agy");
-  }
-  const existing = candidates.filter((p) => existsSync(p));
-  return [...existing, "agy"];
-}
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -1759,48 +1724,6 @@ function writeMcpConfig(obj) {
   writeAtomically(MCP_CONFIG_PATH, `${JSON.stringify(obj, null, 2)}
 `);
 }
-async function runAgyPlugin(args, timeoutMs = 45e3) {
-  function run(file) {
-    return new Promise((resolve) => {
-      execFile2(
-        file,
-        args,
-        { encoding: "utf8", timeout: timeoutMs, windowsHide: true, shell: false },
-        (error, stdout, stderr) => {
-          resolve({
-            ok: error === null,
-            stdout,
-            stderr: stderr.trim() || error?.message || "",
-            missing: error?.code === "ENOENT"
-          });
-        }
-      );
-    });
-  }
-  let lastResult = { ok: false, stdout: "", stderr: "Antigravity CLI (agy) not found." };
-  for (const candidate of resolveAgyCandidates()) {
-    const result = await run(candidate);
-    lastResult = { ok: result.ok, stdout: result.stdout, stderr: result.stderr };
-    if (!result.missing) return lastResult;
-  }
-  return lastResult;
-}
-async function readSuperpowersStatus() {
-  const result = await runAgyPlugin(["plugin", "list", "--json"], 8e3);
-  if (!result.ok) throw new Error(result.stderr || "Could not list Antigravity plugins.");
-  const items = JSON.parse(result.stdout);
-  if (!Array.isArray(items)) throw new Error("Expected a JSON array from agy plugin list.");
-  for (const item of items) {
-    if (isRecord(item) && typeof item.name === "string" && item.name.toLowerCase().includes("superpowers")) {
-      return {
-        installed: true,
-        enabled: typeof item.enabled === "boolean" ? item.enabled : item.disabled !== true,
-        pluginName: item.name
-      };
-    }
-  }
-  return { installed: false, enabled: false, pluginName: "superpowers" };
-}
 function hasSkill(directory) {
   return existsSync(join2(directory, "SKILL.md"));
 }
@@ -1819,15 +1742,7 @@ async function readAllAddonsStatus() {
     for (const state of mcpStates) state.error = errorMessage(error);
   }
   for (const state of states) {
-    if (state.id === "superpowers") {
-      try {
-        const status = await readSuperpowersStatus();
-        state.installed = status.installed;
-        state.enabled = status.enabled;
-      } catch (error) {
-        state.error = errorMessage(error);
-      }
-    } else if (state.id === "frontend-design") {
+    if (state.id === "frontend-design") {
       state.enabled = hasSkill(ACTIVE_SKILL_DIR);
       state.installed = state.enabled || hasSkill(DISABLED_SKILL_DIR);
     }
@@ -1897,8 +1812,7 @@ function moveSkill(source, destination) {
 async function applyAction(id, action) {
   const enable = action === "enable";
   switch (id) {
-    case "context7":
-    case "codegraph": {
+    case "context7": {
       const cfg = readMcpConfig();
       if (enable) {
         cfg.mcpServers[id] = CATALOG[id].config;
@@ -1906,19 +1820,6 @@ async function applyAction(id, action) {
       } else if (Object.hasOwn(cfg.mcpServers, id)) {
         delete cfg.mcpServers[id];
         writeMcpConfig(cfg);
-      }
-      break;
-    }
-    case "superpowers": {
-      const { installed, pluginName } = await readSuperpowersStatus();
-      let result;
-      if (installed) {
-        result = await runAgyPlugin(["plugin", action, pluginName]);
-      } else if (enable) {
-        result = await runAgyPlugin(["plugin", "install", CATALOG.superpowers.repoUrl], 9e4);
-      }
-      if (result && !result.ok) {
-        throw new Error(result.stderr || result.stdout || `Superpowers ${action} failed.`);
       }
       break;
     }
@@ -2316,7 +2217,7 @@ function logActivity(src, event, fields = {}) {
 }
 
 // src/metrics.ts
-import { execFile as execFile3, spawn } from "node:child_process";
+import { execFile as execFile2, spawn } from "node:child_process";
 import { closeSync as closeSync3, fstatSync, openSync as openSync3, readFileSync as readFileSync4, readSync as readSync2 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { join as join5 } from "node:path";
@@ -2329,7 +2230,7 @@ function envWithCodexHome(codexHome) {
 }
 function runExecFile(cmd, args, timeoutMs = 15e3, codexHome) {
   return new Promise((resolve) => {
-    execFile3(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
+    execFile2(cmd, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, maxBuffer: 2 * 1024 * 1024, env: envWithCodexHome(codexHome) }, (err, stdout, stderr) => {
       if (err) {
         const code = typeof err.code === "number" ? Number(err.code) : 1;
         resolve({ code, stdout: stdout || "", stderr: stderr || err.message });
@@ -2449,7 +2350,7 @@ function startCodexLogin(onUrl, lang = "en", codexHome) {
       if (child && !child.killed) {
         try {
           if (isWin && child.pid) {
-            execFile3("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
+            execFile2("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {
             });
           } else {
             child.kill();
@@ -3147,7 +3048,7 @@ async function handleAppAction(args) {
       break;
     case "toggleAddon": {
       const addonId = typeof args.addonId === "string" ? args.addonId : "";
-      if (["context7", "codegraph", "superpowers", "frontend-design"].includes(addonId)) {
+      if (["context7", "frontend-design"].includes(addonId)) {
         const res = await toggleAddon(addonId, Boolean(args.enable));
         expiresAt = 0;
         showNotice(res.message);
@@ -3157,7 +3058,7 @@ async function handleAppAction(args) {
     }
     case "uninstallAddon": {
       const addonId = typeof args.addonId === "string" ? args.addonId : "";
-      if (["context7", "codegraph", "superpowers", "frontend-design"].includes(addonId)) {
+      if (["context7", "frontend-design"].includes(addonId)) {
         const res = await uninstallAddon(addonId);
         expiresAt = 0;
         showNotice(res.message);

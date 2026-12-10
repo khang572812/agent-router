@@ -114,8 +114,6 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
       url.startsWith('https://platform.beeknoee.com') ||
       url.startsWith('https://github.com/beeknoee/agent-router') ||
       url.startsWith('https://github.com/upstash/context7') ||
-      url.startsWith('https://github.com/colbymchenry/codegraph') ||
-      url.startsWith('https://github.com/obra/superpowers') ||
       url.startsWith('https://github.com/anthropics/skills')
     ) {
       try {

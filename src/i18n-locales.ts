@@ -510,10 +510,6 @@ export const UPGRADE6_STRINGS = {
     addonUninstallTip: "Uninstall this item",
     addonContext7Desc:
       "Context7 fetches current official library and framework docs on demand via MCP. The AI can check API details as it writes code and avoid outdated calls.",
-    addonCodegraphDesc:
-      "CodeGraph uses Tree-sitter syntax trees (ASTs) to build a local call graph. The AI can trace symbols, find their callers, and assess a change’s impact across a large repository without reading every file.",
-    addonSuperpowersDesc:
-      "Superpowers loads a structured engineering workflow (Plan → TDD → Debug → Code Review) so the AI plans its edits, tests them, and reviews the result.",
     addonFrontendDesc:
       "Anthropic Frontend Design loads Anthropic’s official UI/UX skill into Antigravity to help the AI create distinctive layouts, choose typography, and refine visual details without extra dependencies.",
   },
@@ -533,10 +529,6 @@ export const UPGRADE6_STRINGS = {
     addonUninstallTip: "Gỡ cài đặt mục này",
     addonContext7Desc:
       "Context7 dùng MCP để lấy tài liệu chính thức mới nhất của thư viện và framework khi cần. AI có thể tra cách dùng API ngay lúc viết mã để tránh dùng cú pháp cũ.",
-    addonCodegraphDesc:
-      "CodeGraph dùng cây cú pháp (AST) do Tree-sitter tạo để xây dựng đồ thị lời gọi ngay trên máy. AI có thể lần theo các ký hiệu trong mã, tìm hàm gọi chúng và đánh giá phạm vi ảnh hưởng của thay đổi trong kho mã lớn mà không cần đọc từng tệp.",
-    addonSuperpowersDesc:
-      "Superpowers nạp quy trình phát triển theo từng bước (Lập kế hoạch → TDD → Gỡ lỗi → Rà soát mã), giúp AI lên kế hoạch trước khi sửa và kiểm tra lại mã sau đó.",
     addonFrontendDesc:
       "Anthropic Frontend Design nạp skill UI/UX chính thức của Anthropic vào Antigravity, giúp AI tạo bố cục có nét riêng, chọn kiểu chữ phù hợp và trau chuốt giao diện mà không cần thêm thư viện.",
   },
@@ -556,10 +548,6 @@ export const UPGRADE6_STRINGS = {
     addonUninstallTip: "卸载此项目",
     addonContext7Desc:
       "Context7 通过 MCP 按需获取库和框架的最新官方文档，让 AI 在编写代码时核实 API 用法，避免沿用过时的调用方式。",
-    addonCodegraphDesc:
-      "CodeGraph 使用 Tree-sitter 解析出的抽象语法树（AST）在本地构建调用图。AI 无需逐个读取文件，就能在大型代码库中追踪符号、查找调用方并评估改动的影响范围。",
-    addonSuperpowersDesc:
-      "Superpowers 加载分步骤的工程流程（规划 → 测试驱动开发 → 调试 → 代码审查），让 AI 先规划再动手，并对改动进行测试和审查。",
     addonFrontendDesc:
       "Anthropic Frontend Design 将 Anthropic 官方的 UI/UX 设计技能加载到 Antigravity，帮助 AI 设计有辨识度的布局、优化字体排版并打磨界面细节，无需引入额外依赖。",
   },
@@ -579,10 +567,6 @@ export const UPGRADE6_STRINGS = {
     addonUninstallTip: "Desinstalar este elemento",
     addonContext7Desc:
       "Context7 obtiene bajo demanda la documentación oficial más reciente de bibliotecas y frameworks a través de MCP. Así, la IA puede comprobar cómo se usa una API y evitar llamadas obsoletas.",
-    addonCodegraphDesc:
-      "CodeGraph usa los árboles de sintaxis abstracta (AST) de Tree-sitter para crear un grafo de llamadas local. Así, la IA puede rastrear símbolos, localizar el código que los invoca y evaluar el impacto de un cambio en un repositorio grande sin leer cada archivo.",
-    addonSuperpowersDesc:
-      "Superpowers incorpora un flujo de ingeniería por etapas (Planificación → TDD → Depuración → Revisión de código) para que la IA planifique los cambios, los pruebe y revise el resultado.",
     addonFrontendDesc:
       "Anthropic Frontend Design carga en Antigravity la habilidad oficial de diseño UI/UX de Anthropic para que la IA cree composiciones con personalidad, elija la tipografía y cuide los detalles visuales sin añadir dependencias.",
   },
@@ -602,10 +586,6 @@ export const UPGRADE6_STRINGS = {
     addonUninstallTip: "Désinstaller cet élément",
     addonContext7Desc:
       "Context7 récupère à la demande, via MCP, la documentation officielle à jour des bibliothèques et des frameworks. L’IA peut ainsi vérifier l’usage d’une API et éviter les appels obsolètes.",
-    addonCodegraphDesc:
-      "CodeGraph construit un graphe d’appels local à partir des arbres syntaxiques abstraits (AST) de Tree-sitter. L’IA peut ainsi suivre les symboles, identifier le code qui les appelle et évaluer l’impact d’une modification dans un grand dépôt sans lire chaque fichier.",
-    addonSuperpowersDesc:
-      "Superpowers charge une méthode de développement par étapes (Planification → TDD → Débogage → Revue de code) pour que l’IA prépare ses modifications, les teste et en vérifie le résultat.",
     addonFrontendDesc:
       "Anthropic Frontend Design charge dans Antigravity la compétence officielle de conception UI/UX d’Anthropic. L’IA peut ainsi créer des mises en page originales, soigner la typographie et affiner les détails visuels sans ajouter de dépendances.",
   },

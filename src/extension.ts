@@ -438,8 +438,6 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
             url.startsWith('https://platform.beeknoee.com') ||
             url.startsWith('https://github.com/beeknoee/agent-router') ||
             url.startsWith('https://github.com/upstash/context7') ||
-            url.startsWith('https://github.com/colbymchenry/codegraph') ||
-            url.startsWith('https://github.com/obra/superpowers') ||
             url.startsWith('https://github.com/anthropics/skills')
           ) {
             await vscode.env.openExternal(vscode.Uri.parse(url))
@@ -453,7 +451,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         }
         case 'toggleAddon': {
           const addonId = msg.addonId as AddonId
-          if (['context7', 'codegraph', 'superpowers', 'frontend-design'].includes(addonId)) {
+          if (['context7', 'frontend-design'].includes(addonId)) {
             const res = await toggleAddon(addonId, Boolean(msg.enable))
             this.addons = await readAllAddonsStatus()
             this.showNotice(res.message)
@@ -463,7 +461,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
         }
         case 'uninstallAddon': {
           const addonId = msg.addonId as AddonId
-          if (['context7', 'codegraph', 'superpowers', 'frontend-design'].includes(addonId)) {
+          if (['context7', 'frontend-design'].includes(addonId)) {
             const res = await uninstallAddon(addonId)
             this.addons = await readAllAddonsStatus()
             this.showNotice(res.message)

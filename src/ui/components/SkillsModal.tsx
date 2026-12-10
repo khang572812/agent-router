@@ -12,8 +12,6 @@ interface SkillsModalProps {
 
 const DEFAULT_ADDONS: AddonState[] = [
   { id: 'context7', name: 'Context7', kind: 'mcp', repoUrl: 'https://github.com/upstash/context7', installed: false, enabled: false },
-  { id: 'codegraph', name: 'CodeGraph', kind: 'mcp', repoUrl: 'https://github.com/colbymchenry/codegraph', installed: false, enabled: false },
-  { id: 'superpowers', name: 'Superpowers', kind: 'plugin', repoUrl: 'https://github.com/obra/superpowers', installed: false, enabled: false },
   { id: 'frontend-design', name: 'Frontend Design', kind: 'skill', repoUrl: 'https://github.com/anthropics/skills/tree/main/skills/frontend-design', installed: false, enabled: false },
 ]
 
@@ -21,10 +19,6 @@ function descFor(id: AddonId, t: WebviewStrings): string {
   switch (id) {
     case 'context7':
       return t.addonContext7Desc
-    case 'codegraph':
-      return t.addonCodegraphDesc
-    case 'superpowers':
-      return t.addonSuperpowersDesc
     case 'frontend-design':
       return t.addonFrontendDesc
   }
@@ -70,7 +64,7 @@ export function SkillsModal({ addons, t, isPending, onClose, onPost }: SkillsMod
             const toggling = isPending(`toggleAddon:${item.id}`)
             const uninstalling = isPending(`uninstallAddon:${item.id}`)
             const busy = toggling || uninstalling
-            const kindLabel = item.kind === 'mcp' ? 'MCP' : item.kind === 'plugin' ? 'Plugin' : 'Skill'
+            const kindLabel = item.kind === 'mcp' ? 'MCP' : 'Skill'
             return (
               <div key={item.id} class="addon-card">
                 <div class="addon-head">

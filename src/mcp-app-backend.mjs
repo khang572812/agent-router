@@ -407,7 +407,7 @@ export async function handleAppAction(args) {
       break
     case 'toggleAddon': {
       const addonId = typeof args.addonId === 'string' ? args.addonId : ''
-      if (['context7', 'codegraph', 'superpowers', 'frontend-design'].includes(addonId)) {
+      if (['context7', 'frontend-design'].includes(addonId)) {
         const res = await toggleAddon(addonId, Boolean(args.enable))
         expiresAt = 0
         showNotice(res.message)
@@ -417,7 +417,7 @@ export async function handleAppAction(args) {
     }
     case 'uninstallAddon': {
       const addonId = typeof args.addonId === 'string' ? args.addonId : ''
-      if (['context7', 'codegraph', 'superpowers', 'frontend-design'].includes(addonId)) {
+      if (['context7', 'frontend-design'].includes(addonId)) {
         const res = await uninstallAddon(addonId)
         expiresAt = 0
         showNotice(res.message)

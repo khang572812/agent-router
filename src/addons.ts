@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -13,8 +12,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DATA_DIR } from './state';
 
-export type AddonId = 'context7' | 'codegraph' | 'superpowers' | 'frontend-design';
-export type AddonKind = 'mcp' | 'plugin' | 'skill';
+export type AddonId = 'context7' | 'frontend-design';
+export type AddonKind = 'mcp' | 'skill';
 
 export interface AddonState {
   id: AddonId;
@@ -27,8 +26,6 @@ export interface AddonState {
 }
 
 type ActionResult = { ok: boolean; message: string };
-type CommandResult = { ok: boolean; stdout: string; stderr: string };
-type SuperpowersStatus = { installed: boolean; enabled: boolean; pluginName: string };
 type McpConfig = Record<string, unknown> & { mcpServers: Record<string, unknown> };
 
 const CATALOG = {
@@ -37,17 +34,6 @@ const CATALOG = {
     kind: 'mcp',
     repoUrl: 'https://github.com/upstash/context7',
     config: { command: 'npx', args: ['-y', '@upstash/context7-mcp'] },
-  },
-  codegraph: {
-    name: 'CodeGraph',
-    kind: 'mcp',
-    repoUrl: 'https://github.com/colbymchenry/codegraph',
-    config: { command: 'npx', args: ['-y', '@colbymchenry/codegraph', 'serve', '--mcp'] },
-  },
-  superpowers: {
-    name: 'Superpowers',
-    kind: 'plugin',
-    repoUrl: 'https://github.com/obra/superpowers',
   },
   'frontend-design': {
     name: 'Frontend Design',
@@ -63,20 +49,6 @@ const ACTIVE_SKILL_DIR = join(AGY_DIR, 'skills', 'frontend-design');
 const DISABLED_SKILL_DIR = join(DATA_DIR, 'disabled-skills', 'frontend-design');
 const MAX_SKILL_BYTES = 256 * 1024;
 const lastErrors = new Map<AddonId, string>();
-
-function resolveAgyCandidates(): string[] {
-  const candidates: string[] = [];
-  if (process.platform === 'win32') {
-    const localAppData = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local');
-    candidates.push(join(localAppData, 'agy', 'bin', 'agy.exe'));
-    candidates.push(join(homedir(), '.gemini', 'bin', 'agy.exe'));
-  } else {
-    candidates.push(join(homedir(), '.gemini', 'bin', 'agy'));
-    candidates.push('/usr/local/bin/agy');
-  }
-  const existing = candidates.filter((p) => existsSync(p));
-  return [...existing, 'agy'];
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -122,53 +94,6 @@ function writeMcpConfig(obj: McpConfig): void {
   writeAtomically(MCP_CONFIG_PATH, `${JSON.stringify(obj, null, 2)}\n`);
 }
 
-async function runAgyPlugin(args: string[], timeoutMs = 45000): Promise<CommandResult> {
-  function run(file: string): Promise<CommandResult & { missing: boolean }> {
-    return new Promise((resolve) => {
-      execFile(
-        file,
-        args,
-        { encoding: 'utf8', timeout: timeoutMs, windowsHide: true, shell: false },
-        (error, stdout, stderr) => {
-          resolve({
-            ok: error === null,
-            stdout,
-            stderr: stderr.trim() || error?.message || '',
-            missing: error?.code === 'ENOENT',
-          });
-        },
-      );
-    });
-  }
-
-  let lastResult: CommandResult = { ok: false, stdout: '', stderr: 'Antigravity CLI (agy) not found.' };
-  for (const candidate of resolveAgyCandidates()) {
-    const result = await run(candidate);
-    lastResult = { ok: result.ok, stdout: result.stdout, stderr: result.stderr };
-    if (!result.missing) return lastResult;
-  }
-  return lastResult;
-}
-
-async function readSuperpowersStatus(): Promise<SuperpowersStatus> {
-  const result = await runAgyPlugin(['plugin', 'list', '--json'], 8000);
-  if (!result.ok) throw new Error(result.stderr || 'Could not list Antigravity plugins.');
-
-  const items: unknown = JSON.parse(result.stdout);
-  if (!Array.isArray(items)) throw new Error('Expected a JSON array from agy plugin list.');
-  for (const item of items as unknown[]) {
-    if (isRecord(item) && typeof item.name === 'string' &&
-        item.name.toLowerCase().includes('superpowers')) {
-      return {
-        installed: true,
-        enabled: typeof item.enabled === 'boolean' ? item.enabled : item.disabled !== true,
-        pluginName: item.name,
-      };
-    }
-  }
-  return { installed: false, enabled: false, pluginName: 'superpowers' };
-}
-
 function hasSkill(directory: string): boolean {
   return existsSync(join(directory, 'SKILL.md'));
 }
@@ -190,15 +115,7 @@ export async function readAllAddonsStatus(): Promise<AddonState[]> {
   }
 
   for (const state of states) {
-    if (state.id === 'superpowers') {
-      try {
-        const status = await readSuperpowersStatus();
-        state.installed = status.installed;
-        state.enabled = status.enabled;
-      } catch (error) {
-        state.error = errorMessage(error);
-      }
-    } else if (state.id === 'frontend-design') {
+    if (state.id === 'frontend-design') {
       state.enabled = hasSkill(ACTIVE_SKILL_DIR);
       state.installed = state.enabled || hasSkill(DISABLED_SKILL_DIR);
     }
@@ -276,8 +193,7 @@ type Action = 'enable' | 'disable' | 'uninstall';
 async function applyAction(id: AddonId, action: Action): Promise<ActionResult> {
   const enable = action === 'enable';
   switch (id) {
-    case 'context7':
-    case 'codegraph': {
+    case 'context7': {
       const cfg = readMcpConfig();
       if (enable) {
         cfg.mcpServers[id] = CATALOG[id].config;
@@ -285,19 +201,6 @@ async function applyAction(id: AddonId, action: Action): Promise<ActionResult> {
       } else if (Object.hasOwn(cfg.mcpServers, id)) {
         delete cfg.mcpServers[id];
         writeMcpConfig(cfg);
-      }
-      break;
-    }
-    case 'superpowers': {
-      const { installed, pluginName } = await readSuperpowersStatus();
-      let result: CommandResult | undefined;
-      if (installed) {
-        result = await runAgyPlugin(['plugin', action, pluginName]);
-      } else if (enable) {
-        result = await runAgyPlugin(['plugin', 'install', CATALOG.superpowers.repoUrl], 90000);
-      }
-      if (result && !result.ok) {
-        throw new Error(result.stderr || result.stdout || `Superpowers ${action} failed.`);
       }
       break;
     }
