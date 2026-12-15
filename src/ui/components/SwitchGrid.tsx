@@ -1,15 +1,25 @@
-import { PinIcon, SpinnerIcon } from '../icons'
+import { ClaudeLogo, CodexLogoIcon, PinIcon, SettingsIcon, SpinnerIcon } from '../icons'
 import type { PanelData, PostMessageFn, WebviewStrings } from '../types'
+import { CliInstallButton } from './InstallGuideModal'
 
 interface SwitchGridProps {
   data: PanelData
   t: WebviewStrings
   isVi: boolean
+  codexAccountCount: number
+  npmAvailable: boolean
+  installingCodex: boolean
+  claudeAccountCount: number
+  onOpenSettings: () => void
   isPending: (key: string) => boolean
   onPost: PostMessageFn
+  onOpenInstallGuide?: () => void
 }
 
-export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps) {
+export function SwitchGrid({
+  data, t, isVi, codexAccountCount, claudeAccountCount, onOpenSettings, isPending, onPost, onOpenInstallGuide,
+  npmAvailable, installingCodex,
+}: SwitchGridProps) {
   const isOff = data.offState !== 'enabled'
   const isAuto = data.offState === 'auto'
   const beePrimary = Boolean(
@@ -22,8 +32,8 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
   const hasSession = Boolean(data.selectedSessionId)
 
   const swOffInfo = isVi
-    ? 'Công tắc riêng cho Codex CLI.\n• BẬT: Cho phép giao việc đọc, phân tích, viết/sửa code sang Codex CLI để tiết kiệm quota Antigravity.\n• TẮT: Chặn Codex CLI ở mọi hội thoại. Nếu Beeknoee API đang ở chế độ Ưu tiên thì vẫn chạy bình thường.'
-    : 'Toggle for Codex CLI only.\n• ON: Allows delegating reading, analysis, and coding tasks to Codex CLI to save Antigravity quota.\n• OFF: Disables Codex CLI across all conversations. Beeknoee API in Primary mode still runs normally.'
+    ? 'Áp dụng cho Codex CLI và Claude CLI trong mọi hội thoại. Beeknoee API ở chế độ Ưu tiên vẫn hoạt động khi tắt.'
+    : 'Controls Codex CLI and Claude CLI across all conversations. Beeknoee API in Primary mode stays available when switched off.'
 
   const swPriorityInfo = isVi
     ? `Áp dụng riêng cho hội thoại đang chọn (${hasSession ? (data.priorityInherited ? 'đang theo Mặc định' : 'đang Tuỳ chỉnh riêng') : 'chưa chọn hội thoại'}).\n• BẬT: Agent sẽ chủ động đẩy hầu hết việc tốn token (kể cả việc khó) sang Codex làm trước.\n• Nút "Mặc định": Tự động bật sẵn cho mọi hội thoại mới mở.`
@@ -42,49 +52,79 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
     : 'Warning: Write mode is ON for this conversation.\n• Codex is allowed to directly create and edit files inside the open project folder.\n• Codex is still blocked from deleting files, installing packages, or running git push/reset.\n• After Codex finishes, the main agent reviews git diff and verifies build/test before reporting done.'
 
   const writeWarnActive = !routerOff && data.writeOn
+  const smartOn = data.accountStrategy !== 'sticky'
   const offPending = isPending('toggleOff')
+  const smartPending = isPending('toggleAccountStrategy')
   const guardPending = isPending('toggleGuard')
   const priorityDefaultPending = isPending('togglePriorityDefault')
   const priorityPending = isPending('togglePriority')
   const writeDefaultPending = isPending('toggleWriteDefault')
   const writePending = isPending('toggleWrite')
+  const addCodexPending = isPending('addCodexAccount')
+  const addClaudePending = isPending('addClaudeAccount')
+  const addCodexTip = isVi
+    ? 'Thêm tài khoản / workspace Codex mới (tự chuyển khi hết quota)'
+    : 'Add another Codex account / workspace (auto-failover)'
+  const addClaudeTip = isVi ? 'Thêm tài khoản Claude' : 'Add Claude account'
 
-  let codexBadgeClass = 'badge ok'
-  let codexBadgeText: string = t.badgeOn
-  if (data.codexStatus === 'missing') {
-    codexBadgeClass = 'badge err'
-    codexBadgeText = t.badgeMissing
-  } else if (data.codexStatus === 'login') {
-    codexBadgeClass = 'badge warn'
-    codexBadgeText = t.badgeLogin
-  } else if (data.offState === 'disabled') {
-    codexBadgeClass = 'badge warn'
-    codexBadgeText = t.badgeOff
-  } else if (data.offState === 'auto') {
-    codexBadgeClass = 'badge warn'
-    codexBadgeText = t.badgeAuto
-  }
+  const codexToggleText = isOff ? (isAuto ? t.badgeAuto : t.badgeOff) : t.badgeOn
+  const codexToggleCls = isOff ? ' is-off' : ' is-on'
+  const codexToggleTip = `${codexToggleText} → ${isOff ? t.badgeOn : t.badgeOff}\n${swOffInfo}`
 
   return (
     <div class="section">
       <div class="section-title">
         <span class="title-left">
           <span>{t.sectionSwitches}</span>
-          <span class={codexBadgeClass}>{codexBadgeText}</span>
+        </span>
+        <span class="title-right ctrl-title-actions">
+          {data.codexStatus !== 'missing' && codexAccountCount < 10 && (
+            <button type="button" class="ctrl-add-btn"
+              disabled={data.authBusy !== 'idle' || addCodexPending}
+              data-tip={addCodexTip} aria-label={addCodexTip}
+              onClick={() => onPost({ type: 'addCodexAccount' })}>
+              {addCodexPending ? <SpinnerIcon /> : (
+                <><CodexLogoIcon /><span class="ctrl-add-plus" aria-hidden="true">+</span></>
+              )}
+            </button>
+          )}
+          {data.claudeCli?.status !== 'missing' && claudeAccountCount < 10 && (
+            <button type="button" class="ctrl-add-btn is-claude" disabled={addClaudePending}
+              data-tip={addClaudeTip} aria-label={addClaudeTip}
+              onClick={() => onPost({ type: 'addClaudeAccount' })}>
+              {addClaudePending ? <SpinnerIcon /> : (
+                <><ClaudeLogo /><span class="ctrl-add-plus" aria-hidden="true">+</span></>
+              )}
+            </button>
+          )}
+          <button type="button" class="ctrl-icon-btn" data-tip={t.settingsTip}
+            aria-label={t.settingsTip} onClick={onOpenSettings}>
+            <SettingsIcon />
+          </button>
+          <button
+            type="button"
+            class={`bee-mode-text codex-off-text${codexToggleCls}${offPending ? ' is-pending' : ''}`}
+            disabled={offPending}
+            data-tip={codexToggleTip}
+            aria-label={codexToggleTip}
+            onClick={() => onPost({ type: 'toggleOff' })}
+          >
+            {offPending ? <SpinnerIcon /> : codexToggleText}
+          </button>
         </span>
       </div>
       <div class="switch-grid">
         <div class="switch-row">
           <div class="switch-label">
-            <span class="switch-name">{t.swOffName}</span>
-            <span class="info-dot" data-tip={swOffInfo} aria-label={swOffInfo}>!</span>
+            <span class="switch-name">{t.swSmartName}</span>
+            <span class="info-dot" data-tip={t.swSmartInfo} aria-label={t.swSmartInfo}>!</span>
           </div>
           <button
             type="button"
-            class={`toggle${!isOff ? ' on' : ''}${offPending ? ' is-pending' : ''}`}
-            disabled={offPending}
-            data-tip={t.swOffTip}
-            onClick={() => onPost({ type: 'toggleOff' })}
+            class={`toggle${smartOn ? ' on' : ''}${smartPending ? ' is-pending' : ''}`}
+            disabled={isOff || smartPending}
+            data-tip={t.swSmartTip}
+            onClick={() => onPost({ type: 'toggleAccountStrategy' })}
           />
         </div>
 
@@ -163,7 +203,15 @@ export function SwitchGrid({ data, t, isVi, isPending, onPost }: SwitchGridProps
       </div>
 
       {data.codexStatus === 'missing' && (
-        <div class="alert err" dangerouslySetInnerHTML={{ __html: t.alertMissingHtml }} />
+        <div class="alert err alert-action-row">
+          <span dangerouslySetInnerHTML={{ __html: t.alertMissingHtml }} />
+          <div class="alert-actions">
+            <CliInstallButton tool="codex" t={t} onPost={onPost} npmAvailable={npmAvailable} installing={installingCodex} />
+            <button type="button" class="btn alert-guide-btn" onClick={() => onOpenInstallGuide?.()}>
+              {t.installGuideBtn}
+            </button>
+          </div>
+        </div>
       )}
       {data.codexStatus === 'login' && (
         <div class="alert" dangerouslySetInnerHTML={{ __html: t.alertLoginHtml }} />

@@ -2,8 +2,15 @@ import * as vscode from 'vscode'
 import { FSWatcher, cpSync, existsSync, mkdirSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { HOST_STRINGS, Lang, isSupportedLang, resolveLang } from './i18n'
+import { HOST_STRINGS, WEBVIEW_STRINGS, Lang, isSupportedLang, resolveLang } from './i18n'
+import { readCodexModelCatalog, readCodexModelRouting, readRouterConfig, resetCodexModelRouting, saveCodexModelRouting } from './routing'
 import { AddonId, AddonState, readAllAddonsStatus, toggleAddon, uninstallAddon } from './addons'
+import {
+  addClaudeAccount, pinClaudeSessionAccount, pinSessionProvider, probeAllClaudeAccounts, readClaudeAccountsStore, readClaudeCliConfig,
+  readClaudeSessionAccountId, removeClaudeAccount, reorderClaudeAccounts, resetClaudeModelRouting, runClaudeLogout, saveClaudeModelRouting,
+  setActiveClaudeAccount, setActiveCliProvider, setClaudeCliMode, setClaudeShowCard, startClaudeLogin, toggleClaudeAccountLock, toPublicClaudeState,
+} from './claude-cli'
+import { allowedExternalUrl } from './ui/types'
 import {
   BeeAccountInfo,
   BeeTestResult,
@@ -13,6 +20,8 @@ import {
   fetchBeeCatalogModels,
   readBeeApiConfig,
   removeBeeModel,
+  resetBeeModelRouting,
+  saveBeeModelRouting,
   selectBeeModel,
   setBeeApiMode,
   setBeeShowCard,
@@ -29,8 +38,7 @@ import {
   LoginHandle,
   checkAntigravityLimits,
   probeAllCodexAccounts,
-  readCodexLedger,
-  readCodexLedgerByAccount,
+  readPanelLedger,
   runCodexLogout,
   runCodexResetQuota,
   startCodexLogin,
@@ -44,7 +52,12 @@ import {
   addCodexAccount,
   applyGuardMulti,
   cancelRunningTaskById,
+  clampReservePercent,
+  isStringArray,
+  isTokenScope,
   leftPct,
+  pinSessionAccount,
+  readAccountStrategy,
   readCodexAccountsStore,
   readGuardOn,
   readOffState,
@@ -52,14 +65,19 @@ import {
   readPriorityMode,
   readPriorityOverride,
   readRecentSessions,
+  readReservePercentConfig,
   readRunningTasks,
+  readSessionAccountId,
+  readUiPrefs,
   readWriteDefault,
   readWriteMode,
   readWriteOverride,
   removeCodexAccount,
+  reorderCodexAccounts,
   saveRouterConfig,
   setActiveCodexAccount,
   setReservePercentConfig,
+  toggleAccountStrategy,
   toggleCodexAccountLock,
   toggleGuard,
   toggleOff,
@@ -67,8 +85,15 @@ import {
   togglePriorityDefault,
   toggleWrite,
   toggleWriteDefault,
+  writeUiPrefs,
 } from './state'
 import { PanelSnapshot, renderWebviewHtml } from './webview'
+import { checkAllUpdates, updateCliTool, UpdatesSnapshot } from './updates'
+
+function activeClaudeAccountId(store: ReturnType<typeof readClaudeAccountsStore>, strategy: ReturnType<typeof readAccountStrategy>, sessionId: string) {
+  const pin = strategy === 'smart' && sessionId ? readClaudeSessionAccountId(sessionId) : ''
+  return store.accounts.find(account => account.id === pin && !account.locked)?.id ?? store.activeId
+}
 
 class CodexRouterController implements vscode.WebviewViewProvider, vscode.Disposable {
   public static readonly viewId = 'codex-router.panel'
@@ -82,6 +107,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private watchDebounce?: NodeJS.Timeout
 
   private codexStatus: CodexCliStatus = 'unknown'
+  private claudeProbe?: Awaited<ReturnType<typeof probeAllClaudeAccounts>>
+  private claudeProbeRequest?: ReturnType<typeof probeAllClaudeAccounts>
   private beeAccount?: BeeAccountInfo
   private beeCatalog: string[] = []
   private beeTestResult?: BeeTestResult
@@ -96,7 +123,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private selectedSessionId = ''
   private lastSeenActiveId = ''
   private lastSeenActiveAt = 0
-  private tokenScope: 'session' | 'account' | 'all' = 'session'
+  private tokenScope: PanelSnapshot['tokenScope']
+  private updates?: UpdatesSnapshot
   private authBusy: 'idle' | 'login' | 'logout' = 'idle'
   private authAccountId = ''
   private resetBusy = false
@@ -110,11 +138,13 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private readonly pluginBinDir: string
 
   constructor(private readonly context: vscode.ExtensionContext) {
+    const prefs = readUiPrefs()
+    this.tokenScope = prefs.tokenScope ?? context.globalState.get<PanelSnapshot['tokenScope']>('tokenScope', 'session')
     this.pluginBinDir = join(context.extensionPath, 'plugins', 'codex-router', 'bin')
     this.statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 95)
     this.statusBar.command = 'codex-router.openPanel'
     this.statusBar.text = 'Codex'
-    this.statusBar.tooltip = HOST_STRINGS[this.getLang()].statusTooltipInit
+    this.statusBar.tooltip = HOST_STRINGS[this.getLang(prefs)].statusTooltipInit
     this.statusBar.show()
 
     this.syncConfig()
@@ -134,28 +164,44 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     }, 60000)
   }
 
-  private getLang(): Lang {
+  private getLang(prefs = readUiPrefs()): Lang {
+    if (isSupportedLang(prefs.lang)) return prefs.lang
     const cfg = vscode.workspace.getConfiguration('codexRouter')
     return resolveLang(cfg.get<string>('language', 'auto'), vscode.env.language)
   }
 
   private getReservePercent(): number {
-    const cfg = vscode.workspace.getConfiguration('codexRouter')
-    const raw = cfg.get<number>('reservePercent', 20)
-    return Number.isFinite(raw) && raw >= 0 ? Math.min(100, Math.round(raw)) : 20
+    return readReservePercentConfig()
   }
 
-  public syncConfig(): void {
+  public syncConfig(change?: vscode.ConfigurationChangeEvent): void {
     const cfg = vscode.workspace.getConfiguration('codexRouter')
-    saveRouterConfig({
-      easy_model: (cfg.get<string>('easyModel', '') || '').trim() || undefined,
-      easy_effort: (cfg.get<string>('easyEffort', '') || '').trim() || undefined,
-      medium_model: (cfg.get<string>('mediumModel', '') || '').trim() || undefined,
-      medium_effort: (cfg.get<string>('mediumEffort', '') || '').trim() || undefined,
-      hard_model: (cfg.get<string>('hardModel', '') || '').trim() || undefined,
-      hard_effort: (cfg.get<string>('hardEffort', '') || '').trim() || undefined,
-      reserve_percent: this.getReservePercent(),
-    })
+    const stored = readRouterConfig()
+    let dirty = false
+    if (change?.affectsConfiguration('codexRouter.language')) {
+      writeUiPrefs({ lang: cfg.get<string>('language', 'auto') })
+    }
+    const hasReserve = typeof stored.reserve_percent === 'number' && Number.isFinite(stored.reserve_percent)
+    if ((!change && !hasReserve) || change?.affectsConfiguration('codexRouter.reservePercent')) {
+      const reserve = clampReservePercent(cfg.get<number>('reservePercent', 30))
+      dirty = stored.reserve_percent !== reserve
+      stored.reserve_percent = reserve
+    }
+    for (const tier of ['easy', 'medium', 'hard']) {
+      for (const field of ['Model', 'Effort']) {
+        const setting = tier + field
+        const key = tier + '_' + field.toLowerCase()
+        const value = cfg.get<string>(setting)?.trim()
+        if (value && stored[key] !== value) {
+          stored[key] = value
+          dirty = true
+        } else if (!value && key in stored && change?.affectsConfiguration('codexRouter.' + setting)) {
+          delete stored[key]
+          dirty = true
+        }
+      }
+    }
+    if (dirty) saveRouterConfig(stored)
   }
 
   private showNotice(msg: string): void {
@@ -266,7 +312,14 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
     this.pushState()
   }
 
+  private async refreshClaudeProbe(): Promise<void> {
+    const request = this.claudeProbeRequest = probeAllClaudeAccounts()
+    const probe = await request
+    if (this.claudeProbeRequest === request) this.claudeProbe = probe
+  }
+
   public async refreshSlow(): Promise<void> {
+    void this.refreshUpdates(false)
     const lang = this.getLang()
     const beeCfg = readBeeApiConfig()
     const [probed, agy, beeAcct, addonsList] = await Promise.all([
@@ -274,6 +327,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       checkAntigravityLimits(lang),
       fetchBeeAccountInfo(beeCfg),
       readAllAddonsStatus(),
+      this.refreshClaudeProbe(),
     ])
     this.applyAccountsProbe(probed)
     this.agyLimits = agy
@@ -285,6 +339,11 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
 
   public async refreshAll(): Promise<void> {
     await Promise.all([this.refreshFast(), this.refreshSlow()])
+  }
+
+  private async refreshUpdates(force: boolean): Promise<void> {
+    this.updates = await checkAllUpdates(this.context.extension.packageJSON.version, force)
+    this.pushState()
   }
 
   private updateStatusBar(): void {
@@ -324,16 +383,42 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   }
 
   private buildSnapshot(): PanelSnapshot {
+    const prefs = readUiPrefs()
+    this.tokenScope = prefs.tokenScope ?? this.tokenScope
     const offState = readOffState()
     const guardOn = readGuardOn()
     const sessionId = this.selectedSessionId
-    const filter = this.tokenScope === 'session' && sessionId ? sessionId : undefined
+    const live = readCodexAccountsStore()
+    const codexRouting = readCodexModelRouting()
+    const activeCodexHome = live.accounts.find(a => a.id === live.activeId)?.codexHome
+    const accountStrategy = readAccountStrategy()
+    const claudeStore = readClaudeAccountsStore()
+    const claudeId = activeClaudeAccountId(claudeStore, accountStrategy, sessionId)
+    const slots = claudeStore.accounts.map(account => {
+      const probe = this.claudeProbe?.slots.find(slot => slot.id === account.id)
+      return { ...account, status: probe?.status ?? 'unknown', account: probe?.account, limits: probe?.limits,
+        isDefault: account.id === 'default', isActive: account.id === claudeId && !account.locked, locked: !!account.locked }
+    })
+    const activeProbe = slots.find(slot => slot.id === claudeId)
+    const lockMap = new Map(live.accounts.map((a) => [a.id, Boolean(a.locked)]))
+    const sessionPinnedId = accountStrategy === 'smart' && sessionId ? readSessionAccountId(sessionId) : ''
+    const effectiveActiveAccountId = (sessionPinnedId && lockMap.has(sessionPinnedId) && !lockMap.get(sessionPinnedId))
+      ? sessionPinnedId
+      : live.activeId
     return {
-      lang: this.getLang(),
+      lang: this.getLang(prefs),
+      minimalMode: prefs.minimalMode ?? this.context.globalState.get<boolean>('minimalMode', false),
+      cardOrder: prefs.cardOrder ?? this.context.globalState.get<string[]>('cardOrder'),
       codexStatus: this.codexStatus,
+      claudeCli: toPublicClaudeState(readClaudeCliConfig(), activeProbe, { activeId: claudeId, slots }),
+      claudeCompact: prefs.claudeCompact ?? this.context.globalState.get('claudeCompact', false),
+      codexCompact: prefs.codexCompact ?? this.context.globalState.get('codexCompact', false),
+      codexCompactMap: prefs.codexCompactMap ?? this.context.globalState.get<Record<string, boolean>>('codexCompactMap'),
+      agyCompact: prefs.agyCompact ?? this.context.globalState.get('agyCompact', false),
       codexAccount: this.codexAccount,
       refreshing: this.refreshing,
       offState,
+      accountStrategy,
       guardOn,
       reservePercent: this.getReservePercent(),
       selectedSessionId: sessionId,
@@ -345,27 +430,27 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
       writeDefault: readWriteDefault(),
       writeInherited: readWriteOverride(sessionId) === null,
       codexLimits: this.codexLimits,
-      codexAccounts: (() => {
-        const live = readCodexAccountsStore()
-        const lockMap = new Map(live.accounts.map((a) => [a.id, Boolean(a.locked)]))
-        return this.codexAccounts.map((s) => {
-          const locked = lockMap.get(s.id) ?? Boolean(s.locked)
-          return { ...s, locked, isActive: s.id === live.activeId && !locked }
-        })
-      })(),
-      activeAccountId: readCodexAccountsStore().activeId,
+      codexAccounts: live.accounts.flatMap(account => {
+        const slot = this.codexAccounts.find(s => s.id === account.id)
+        const locked = Boolean(account.locked)
+        return slot ? [{ ...slot, label: account.label, locked, isActive: account.id === effectiveActiveAccountId && !locked }] : []
+      }),
+      activeAccountId: effectiveActiveAccountId,
+      codexRouting,
+      codexModels: readCodexModelCatalog(activeCodexHome, codexRouting),
       agyLimits: this.agyLimits,
       beeApi: toPublicBeeState(readBeeApiConfig(), this.beeAccount, this.beeCatalog),
       beeTestResult: this.beeTestResult,
       addons: this.addons,
       tokenScope: this.tokenScope,
+      updates: this.updates,
+      ...readPanelLedger(sessionId, effectiveActiveAccountId, this.tokenScope),
       running: this.running,
       authBusy: this.authBusy,
       authAccountId: this.authAccountId,
       resetBusy: this.resetBusy,
       resetAccountId: this.resetAccountId,
       loginUrl: this.loginUrl,
-      ledger: this.tokenScope === 'account' ? readCodexLedgerByAccount() : readCodexLedger(filter),
       notice: this.lastNotice || undefined,
       updatedAt: Date.now(),
     }
@@ -374,6 +459,16 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
   private pushState(): void {
     if (!this.view) return
     void this.view.webview.postMessage({ type: 'state', payload: this.buildSnapshot() })
+  }
+
+  private updateRouting(update: () => void, lang: Lang): void {
+    try {
+      update()
+      this.showNotice(WEBVIEW_STRINGS[lang].routingSavedMsg)
+    } catch (err) {
+      this.showNotice(err instanceof Error ? err.message : String(err))
+    }
+    this.pushState()
   }
 
   public resolveWebviewView(webviewView: vscode.WebviewView): void {
@@ -408,6 +503,7 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           break
         case 'setLanguage':
           if (isSupportedLang(msg.lang)) {
+            writeUiPrefs({ lang: msg.lang })
             await vscode.workspace.getConfiguration('codexRouter').update('language', msg.lang, vscode.ConfigurationTarget.Global)
             this.updateStatusBar()
             this.pushState()
@@ -433,13 +529,8 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           break
         }
         case 'openExternalUrl': {
-          const url = typeof msg.url === 'string' ? msg.url : ''
-          if (
-            url.startsWith('https://platform.beeknoee.com') ||
-            url.startsWith('https://github.com/beeknoee/agent-router') ||
-            url.startsWith('https://github.com/upstash/context7') ||
-            url.startsWith('https://github.com/anthropics/skills')
-          ) {
+          const url = allowedExternalUrl(msg.url)
+          if (url) {
             await vscode.env.openExternal(vscode.Uri.parse(url))
           }
           break
@@ -489,9 +580,21 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
             this.pushState()
           }
           break
+        case 'checkUpdates':
+          await this.refreshUpdates(true)
+          break
+        case 'updateCliTool': {
+          if (msg.tool !== 'codex' && msg.tool !== 'claude') break
+          const result = await updateCliTool(msg.tool)
+          if (result.ok) await Promise.all([this.refreshUpdates(true), this.refreshAll()])
+          this.showNotice(result.message)
+          this.pushState()
+          break
+        }
         case 'setScope':
-          if (msg.scope === 'session' || msg.scope === 'account' || msg.scope === 'all') {
+          if (isTokenScope(msg.scope)) {
             this.tokenScope = msg.scope
+            writeUiPrefs({ tokenScope: this.tokenScope })
             this.pushState()
           }
           break
@@ -506,6 +609,12 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           const r = toggleGuard(this.codexLimits, reserve, lang)
           this.showNotice(r.message)
           this.updateStatusBar()
+          this.pushState()
+          break
+        }
+        case 'toggleAccountStrategy': {
+          const r = toggleAccountStrategy(lang)
+          this.showNotice(r.message)
           this.pushState()
           break
         }
@@ -582,6 +691,11 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           if (!targetId) break
           const res = setActiveCodexAccount(targetId)
           if (res.ok) {
+            setActiveCliProvider('codex')
+            if (readAccountStrategy() === 'smart' && this.selectedSessionId) {
+              pinSessionAccount(this.selectedSessionId, targetId)
+              pinSessionProvider(this.selectedSessionId, 'codex')
+            }
             const picked = res.store.accounts.find((a) => a.id === targetId)
             this.activeAccountId = targetId
             this.showNotice(lang === 'vi' ? `Đang dùng ${picked?.label || targetId} cho request Codex tiếp theo.` : `Switched active Codex account to ${picked?.label || targetId}.`)
@@ -746,6 +860,107 @@ class CodexRouterController implements vscode.WebviewViewProvider, vscode.Dispos
           }
           break
         }
+        case 'reorderCodexAccounts':
+        case 'reorderClaudeAccounts':
+        case 'setCardOrder':
+          if (!isStringArray(msg.order)) break
+          if (msg.type === 'setCardOrder') {
+            writeUiPrefs({ cardOrder: msg.order })
+          } else {
+            const reorder = msg.type === 'reorderCodexAccounts' ? reorderCodexAccounts : reorderClaudeAccounts
+            if (!reorder(msg.order).ok) this.showNotice('Could not save account order.')
+          }
+          this.pushState()
+          break
+        case 'setMinimalMode':
+          writeUiPrefs({ minimalMode: Boolean(msg.enabled) })
+          this.pushState()
+          break
+        case 'setCompact':
+          if (!['codex', 'agy', 'claude'].includes(msg.card) || typeof msg.compact !== 'boolean') break
+          if (msg.card === 'codex' && typeof msg.accountId === 'string' && msg.accountId) {
+            const map = readUiPrefs().codexCompactMap ?? this.context.globalState.get<Record<string, boolean>>('codexCompactMap')
+            writeUiPrefs({ codexCompactMap: { ...map, [msg.accountId]: msg.compact } })
+          } else {
+            writeUiPrefs({ [msg.card + 'Compact']: msg.compact })
+          }
+          this.pushState()
+          break
+        case 'addClaudeAccount': {
+          if (addClaudeAccount().ok) await this.refreshClaudeProbe()
+          else this.showNotice('Maximum number of Claude accounts reached.')
+          this.pushState()
+          break
+        }
+        case 'removeClaudeAccount':
+          removeClaudeAccount(msg.accountId)
+          this.pushState()
+          break
+        case 'selectClaudeAccount': {
+          const result = setActiveClaudeAccount(msg.accountId)
+          if (result.ok) {
+            setActiveCliProvider('claude')
+            if (readAccountStrategy() === 'smart' && this.selectedSessionId) {
+              pinClaudeSessionAccount(this.selectedSessionId, msg.accountId)
+              pinSessionProvider(this.selectedSessionId, 'claude')
+            }
+          }
+          this.pushState()
+          break
+        }
+        case 'toggleClaudeAccountLock':
+          toggleClaudeAccountLock(msg.accountId)
+          this.pushState()
+          break
+        case 'claudeLogin':
+        case 'claudeLogout': {
+          const store = readClaudeAccountsStore()
+          const id = msg.accountId ?? activeClaudeAccountId(store, readAccountStrategy(), this.selectedSessionId)
+          const account = store.accounts.find(a => a.id === id)
+          if (!account) {
+            this.showNotice('Claude account not found.')
+            this.pushState()
+            break
+          }
+          const login = msg.type === 'claudeLogin'
+          const result = await (login ? startClaudeLogin(account.configDir) : runClaudeLogout(account.configDir))
+          if (!login && result.ok) await this.refreshClaudeProbe()
+          this.showNotice(result.message)
+          this.pushState()
+          break
+        }
+        case 'setClaudeCliMode':
+          if (msg.mode === 'off' || msg.mode === 'on' || msg.mode === 'fallback' || msg.mode === 'primary') {
+            setClaudeCliMode(msg.mode)
+            this.pushState()
+          }
+          break
+        case 'setClaudeShowCard':
+          if (typeof msg.show === 'boolean') {
+            setClaudeShowCard(msg.show)
+            this.pushState()
+          }
+          break
+        case 'saveClaudeRouting':
+          if (msg.routing && typeof msg.routing === 'object' && !Array.isArray(msg.routing)) {
+            this.updateRouting(() => saveClaudeModelRouting(msg.routing), lang)
+          }
+          break
+        case 'resetClaudeRouting':
+          this.updateRouting(resetClaudeModelRouting, lang)
+          break
+        case 'saveCodexRouting':
+          this.updateRouting(() => saveCodexModelRouting(msg.routing), lang)
+          break
+        case 'resetCodexRouting':
+          this.updateRouting(resetCodexModelRouting, lang)
+          break
+        case 'saveBeeRouting':
+          this.updateRouting(() => saveBeeModelRouting(msg.routing), lang)
+          break
+        case 'resetBeeRouting':
+          this.updateRouting(resetBeeModelRouting, lang)
+          break
         case 'addBeeModel': {
           const modelId = typeof msg.modelId === 'string' ? msg.modelId : ''
           const res = addBeeModel(modelId)
@@ -863,7 +1078,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('codexRouter')) {
-        controller.syncConfig()
+        controller.syncConfig(e)
         void controller.refreshFast()
       }
     }),

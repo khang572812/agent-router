@@ -3,12 +3,13 @@
 // Zero external dependencies (Node 18+ built-ins only) so the plugin works wherever it is copied.
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { buildPanelSnapshot, handleAppAction } from './app-backend.mjs'
+import { readUnlockedClaudeAccounts, resolveClaudeTarget, sessionMaxAge, sessionState, updateRouterJson } from './claude-delegate.mjs'
 import { logActivity, shortId } from './logger.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -18,6 +19,7 @@ const DATA_DIR = join(homedir(), '.gemini', 'codex-router')
 const LEDGER_PATH = join(DATA_DIR, 'ledger.jsonl')
 const CONFIG_PATH = join(DATA_DIR, 'config.json')
 const BEE_API_PATH = join(DATA_DIR, 'bee-api.json')
+const CLAUDE_CLI_PATH = join(DATA_DIR, 'claude-cli.json')
 const OFF_PATH = join(DATA_DIR, 'codex-off.txt')
 const RUNNING_PATH = join(DATA_DIR, 'running.json')
 const DEBUG_LOG_PATH = join(DATA_DIR, 'mcp-debug.jsonl')
@@ -38,18 +40,11 @@ const STALE_RUNNING_MS = 15 * 60 * 1000
 
 function updateRunningTasks(mutator) {
   try {
-    mkdirSync(DATA_DIR, { recursive: true })
-    let list = []
-    try {
-      const parsed = JSON.parse(readFileSync(RUNNING_PATH, 'utf8'))
-      if (Array.isArray(parsed)) list = parsed
-    } catch {
-      list = []
-    }
-    const now = Date.now()
-    list = list.filter((item) => item && typeof item.startedAt === 'number' && now - item.startedAt < STALE_RUNNING_MS)
-    const next = mutator(list)
-    writeFileSync(RUNNING_PATH, JSON.stringify(next), 'utf8')
+    updateRouterJson(RUNNING_PATH, [], stored => {
+      const now = Date.now()
+      const list = Array.isArray(stored) ? stored : []
+      return mutator(list.filter(item => item && typeof item.startedAt === 'number' && now - item.startedAt < STALE_RUNNING_MS))
+    })
   } catch {
     // non-fatal
   }
@@ -100,6 +95,46 @@ function readOffState() {
   } catch {
     return 'enabled'
   }
+}
+
+function selectCliProvider(cfg, session) {
+  const preferred = cfg.active_cli_provider === 'claude' ? 'claude' : 'codex'
+  if (cfg.account_strategy === 'sticky') return preferred
+
+  function forNewSession(now) {
+    const state = name => sessionState(readJsonSafe(join(DATA_DIR, name)), now)
+    const claude = state('claude-session-accounts.json')
+    const limits = readJsonSafe(join(DATA_DIR, 'claude-limits-cache.json'))
+    let unlocked
+    try { unlocked = readUnlockedClaudeAccounts(DATA_DIR) } catch { return 'codex' }
+    const available = unlocked.some(account => {
+      const cached = limits?.[account.configDir || 'default']?.limits
+      return !Object.hasOwn(claude.cooldowns, account.id) && ![cached?.p, cached?.s].some(
+        window => window?.used >= 100 && window.resetsAt > now)
+    })
+    if (!available) return 'codex'
+    const accounts = readJsonSafe(join(DATA_DIR, 'accounts.json'))?.accounts
+    if (Array.isArray(accounts) && accounts.some(a => a?.id === 'default') && accounts.every(a => a?.locked === true)) return 'claude'
+
+    // Include newly spawned delegates while they are still choosing their first account.
+    const starting = sessionState({ inFlight: readJsonSafe(RUNNING_PATH) }, now).inFlight
+    const load = (provider, reservations) => reservations.length + starting.filter(
+      run => run.startingProvider === provider && !reservations.some(entry => entry.pid === run.pid)).length
+    return load('codex', state('session-accounts.json').inFlight) > load('claude', claude.inFlight) ? 'claude' : preferred
+  }
+
+  if (session === 'unknown') return forNewSession(Date.now())
+  let provider
+  updateRouterJson(join(DATA_DIR, 'session-providers.json'), {}, stored => {
+    const now = Date.now()
+    const pin = stored?.sessions?.[session]
+    provider = pin?.updatedAt > now - sessionMaxAge && ['codex', 'claude'].includes(pin.provider)
+      ? pin.provider : forNewSession(now)
+    const recent = Object.entries(stored?.sessions || {}).filter(([id, value]) => id !== session && value?.updatedAt > now - sessionMaxAge)
+      .sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, 49)
+    return { sessions: { [session]: { provider, updatedAt: now }, ...Object.fromEntries(recent) } }
+  })
+  return provider
 }
 
 function getWorkspaceRoots(args) {
@@ -268,63 +303,9 @@ async function handleCodexDelegate(args) {
     }
   }
 
-  const cfg = readJsonSafe(CONFIG_PATH) || {}
-  const beeCfg = readJsonSafe(BEE_API_PATH) || {}
-  const beeReady = typeof beeCfg.apiKey === 'string' && beeCfg.apiKey.trim().length > 0
-  const beeModel = typeof beeCfg.activeModel === 'string' && beeCfg.activeModel.trim()
-    ? beeCfg.activeModel.trim()
-    : (Array.isArray(beeCfg.models) && typeof beeCfg.models[0] === 'string' ? beeCfg.models[0].trim() : '')
-  const useBeePrimary = beeCfg.mode === 'primary' && beeReady && Boolean(beeModel)
-
-  // The Codex switch only disables Codex CLI; Beeknoee API Primary keeps working independently.
-  const off = readOffState()
-  if (!useBeePrimary && off === 'disabled') {
-    return {
-      isError: false,
-      content: [{
-        type: 'text',
-        text: '[codex is switched off by the user: nothing was sent to Codex. Do this task yourself and do not call codex_delegate again in this conversation unless the user turns Codex back on.]',
-      }],
-    }
-  }
-
-  const argv = useBeePrimary
-    ? [
-        join(HERE, 'bee-delegate.mjs'),
-        '--tier', tier,
-        '--session', sessionInfo.id,
-        '--task', task,
-        '--cd', targetCwd,
-        '--ledger', LEDGER_PATH,
-        '--model', beeModel,
-      ]
-    : [
-        join(HERE, 'codex-delegate.mjs'),
-        '--tier', tier,
-        '--session', sessionInfo.id,
-        '--task', task,
-        '--cd', targetCwd,
-        '--ledger', LEDGER_PATH,
-      ]
-
-  const model = useBeePrimary
-    ? beeModel
-    : ((typeof cfg[`${tier}_model`] === 'string' && cfg[`${tier}_model`].trim())
-        ? cfg[`${tier}_model`].trim()
-        : '')
-  if (!useBeePrimary) {
-    const effort = cfg[`${tier}_effort`]
-    if (model) argv.push('--model', model)
-    if (typeof effort === 'string' && effort.trim()) argv.push('--effort', effort.trim())
-    if (cfg.reserve_percent !== undefined && cfg.reserve_percent !== '' && Number.isFinite(Number(cfg.reserve_percent))) {
-      argv.push('--reserve', String(cfg.reserve_percent))
-    }
-  }
-
-  const runId = randomUUID()
   let writeOn = false
   let hasSessionWriteFlag = false
-  if (sessionInfo.source === 'overwrite' && /^[\w-]+$/.test(sessionInfo.id)) {
+  if (sessionInfo.source === 'overwrite' && sessionInfo.id !== 'unknown') {
     try {
       writeOn = readFileSync(join(DATA_DIR, 'write-mode', `${sessionInfo.id}.txt`), 'utf8').trim() === 'on'
       hasSessionWriteFlag = true
@@ -335,25 +316,75 @@ async function handleCodexDelegate(args) {
       writeOn = readFileSync(join(DATA_DIR, 'write-mode-default.txt'), 'utf8').trim() === 'on'
     } catch {}
   }
-  const fallbackModel = (writeOn ? DEFAULT_WRITE_MODELS[tier] : DEFAULT_MODELS[tier]) || 'codex'
-  const displayModel = model || fallbackModel
+  const modeKey = writeOn ? 'write' : 'read'
+  const cfg = readJsonSafe(CONFIG_PATH) || {}
+  const claudeCfg = readJsonSafe(CLAUDE_CLI_PATH) || {}
+  const claudeEnabled = claudeCfg.mode === 'on' || claudeCfg.mode === 'primary' || claudeCfg.mode === 'fallback'
+  const beeCfg = readJsonSafe(BEE_API_PATH) || {}
+  const beeReady = typeof beeCfg.apiKey === 'string' && beeCfg.apiKey.trim().length > 0
+  const routedBeeModel = beeCfg.routing?.[modeKey]?.[tier]
+  const firstModel = Array.isArray(beeCfg.models) ? beeCfg.models[0] : undefined
+  const beeModel = [routedBeeModel, beeCfg.activeModel, firstModel]
+    .find(value => typeof value === 'string' && value.trim())?.trim()
+  const useBeePrimary = beeCfg.mode === 'primary' && beeReady && Boolean(beeModel)
+
+  if (!useBeePrimary && readOffState() === 'disabled') {
+    return {
+      isError: false,
+      content: [{
+        type: 'text',
+        text: '[codex is switched off by the user: nothing was sent to Codex. Do this task yourself and do not call codex_delegate again in this conversation unless the user turns Codex back on.]',
+      }],
+    }
+  }
+
+  const runId = randomUUID()
+  let script, model, account
+  const argv = ['--tier', tier, '--session', sessionInfo.id, '--task', task, '--cd', targetCwd, '--ledger', LEDGER_PATH]
+  const provider = useBeePrimary ? 'bee' : claudeEnabled ? selectCliProvider(cfg, sessionInfo.id) : 'codex'
+  if (provider === 'bee') {
+    script = 'bee-delegate.mjs'
+    account = 'Beeknoee API'
+    model = beeModel
+  } else if (provider === 'claude') {
+    const target = resolveClaudeTarget(claudeCfg.routing, modeKey, tier)
+    script = 'claude-delegate.mjs'
+    account = 'Claude CLI'
+    model = target.model
+    argv.push('--run-id', runId, '--effort', target.effort)
+  } else {
+    script = 'codex-delegate.mjs'
+    const target = cfg.routing?.[modeKey]?.[tier]
+    const configured = (field) => [target?.[field], cfg[`${tier}_${field}`]]
+      .find(value => typeof value === 'string' && value.trim() && !/["%&|<>^`\r\n\0]/.test(value))?.trim()
+    model = configured('model') || (writeOn ? DEFAULT_WRITE_MODELS : DEFAULT_MODELS)[tier]
+    const effort = configured('effort') || (writeOn ? 'high' : { easy: 'low', medium: 'medium', hard: 'high' }[tier])
+    argv.push('--run-id', runId, '--effort', effort)
+    if (cfg.reserve_percent !== undefined && cfg.reserve_percent !== '' && Number.isFinite(Number(cfg.reserve_percent))) {
+      argv.push('--reserve', String(cfg.reserve_percent))
+    }
+  }
+  argv.push('--model', model)
+
   updateRunningTasks((list) => [
     ...list,
     {
       id: runId,
       session: sessionInfo.id,
       tier,
-      model: displayModel,
+      model,
       task: task || 'codex_delegate',
+      account,
+      startingProvider: provider,
       startedAt: Date.now(),
     },
   ])
 
   const t0 = Date.now()
-  logActivity('mcp', 'delegate_start', { session: shortId(sessionInfo.id), tier, model: displayModel, writeOn })
+  logActivity('mcp', 'delegate_start', { session: shortId(sessionInfo.id), tier, model, writeOn })
   let res
   try {
-    res = await runDelegate(argv, prompt, (pid) => {
+    res = await runDelegate([join(HERE, script), ...argv], prompt, (pid) => {
       updateRunningTasks((list) =>
         list.map((item) => (item.id === runId ? { ...item, pid } : item)),
       )
@@ -364,7 +395,7 @@ async function handleCodexDelegate(args) {
   logActivity('mcp', 'delegate_end', {
     session: shortId(sessionInfo.id),
     tier,
-    model: displayModel,
+    model,
     code: res.code,
     ms: Date.now() - t0,
   })
@@ -435,16 +466,20 @@ const APP_ACTION_TOOL_DEF = {
     type: 'object',
     properties: {
       action: { type: 'string' },
+      tool: { type: 'string' },
       sessionId: { type: 'string' },
       scope: { type: 'string' },
       lang: { type: 'string' },
       card: { type: 'string' },
+      order: { type: 'array', items: { type: 'string' } },
       compact: { type: 'boolean' },
+      enabled: { type: 'boolean' },
       accountId: { type: 'string' },
       baseUrl: { type: 'string' },
       apiKey: { type: 'string' },
       mode: { type: 'string' },
       modelId: { type: 'string' },
+      routing: { type: 'object' },
       reservePercent: { type: 'number' },
       runId: { type: 'string' },
       show: { type: 'boolean' },

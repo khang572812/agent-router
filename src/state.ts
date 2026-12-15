@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process'
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { HOST_STRINGS, Lang } from './i18n'
 
 export type OffState = 'enabled' | 'disabled' | 'auto'
+export type AccountStrategy = 'smart' | 'sticky'
 
 export interface CodexWin {
   used: number
@@ -39,6 +41,7 @@ export interface RunningTask {
   tier: string
   model: string
   task: string
+  account?: string
   startedAt: number
 }
 
@@ -50,6 +53,18 @@ export interface RouterConfig {
   hard_model?: string
   hard_effort?: string
   reserve_percent: number
+  account_strategy?: AccountStrategy
+}
+
+export interface UiPrefs {
+  lang?: string
+  minimalMode?: boolean
+  cardOrder?: string[]
+  codexCompact?: boolean
+  codexCompactMap?: Record<string, boolean>
+  agyCompact?: boolean
+  claudeCompact?: boolean
+  tokenScope?: 'session' | 'account' | 'all' | 'history'
 }
 
 export interface CodexProfileConfig {
@@ -71,7 +86,9 @@ export const GUARD_PATH = join(DATA_DIR, 'codex-guard.txt')
 export const PRIORITY_DEFAULT_PATH = join(DATA_DIR, 'codex-priority-default.txt')
 export const WRITE_DEFAULT_PATH = join(DATA_DIR, 'write-mode-default.txt')
 export const CONFIG_PATH = join(DATA_DIR, 'config.json')
+const UI_PREFS_PATH = join(DATA_DIR, 'ui-prefs.json')
 export const ACCOUNTS_PATH = join(DATA_DIR, 'accounts.json')
+export const SESSION_ACCOUNTS_PATH = join(DATA_DIR, 'session-accounts.json')
 export const PROFILES_DIR = join(DATA_DIR, 'profiles')
 export const ACTIVE_SESSION_PATH = join(DATA_DIR, 'active-session.json')
 export const RECENT_SESSIONS_PATH = join(DATA_DIR, 'recent-sessions.json')
@@ -79,6 +96,7 @@ export const RUNNING_PATH = join(DATA_DIR, 'running.json')
 
 const DEFAULT_ACCOUNT: CodexProfileConfig = { id: 'default', label: 'TK 1', codexHome: '' }
 const MAX_ACCOUNTS = 10
+const SESSION_MAX_AGE = 7 * 24 * 60 * 60 * 1000
 
 const SAFE_ID = /^[\w-]+$/
 
@@ -89,6 +107,30 @@ function ensureWrite(filePath: string, content: string): boolean {
     return true
   } catch {
     return false
+  }
+}
+
+function writeJsonAtomic(filePath: string, value: object): boolean {
+  const temp = `${filePath}.${randomUUID()}.tmp`
+  let renamed = false
+  try {
+    mkdirSync(dirname(filePath), { recursive: true })
+    const content = JSON.stringify(value, null, 2) + '\n'
+    writeFileSync(temp, content, 'utf8')
+    try {
+      renameSync(temp, filePath)
+      renamed = true
+    } catch {
+      if (process.platform !== 'win32') return false
+      writeFileSync(filePath, content, 'utf8')
+    }
+    return true
+  } catch {
+    return false
+  } finally {
+    if (!renamed) {
+      try { rmSync(temp, { force: true }) } catch {}
+    }
   }
 }
 
@@ -182,8 +224,8 @@ export function writePriorityMode(sessionId: string, on: boolean): boolean {
 }
 
 export function readCodexAccountsStore(): CodexAccountsStore {
-  const accounts: CodexProfileConfig[] = [{ ...DEFAULT_ACCOUNT }]
-  const seen = new Set<string>(['default'])
+  const accounts: CodexProfileConfig[] = []
+  const seen = new Set<string>()
   let activeId = 'default'
   try {
     const parsed = JSON.parse(readFileSync(ACCOUNTS_PATH, 'utf8')) as Partial<CodexAccountsStore>
@@ -191,18 +233,12 @@ export function readCodexAccountsStore(): CodexAccountsStore {
       for (const item of parsed.accounts) {
         if (!item || typeof item !== 'object') continue
         const id = typeof item.id === 'string' ? item.id.trim() : ''
-        if (!id || !SAFE_ID.test(id)) continue
+        if (!id || !SAFE_ID.test(id) || seen.has(id)) continue
+        seen.add(id)
         if (id === 'default') {
-          if (typeof item.label === 'string' && item.label.trim()) {
-            accounts[0].label = item.label.trim()
-          }
-          if (item.locked === true) {
-            accounts[0].locked = true
-          }
+          accounts.push({ ...DEFAULT_ACCOUNT, ...(item.locked === true ? { locked: true } : {}) })
           continue
         }
-        if (seen.has(id)) continue
-        seen.add(id)
         const codexHome = typeof item.codexHome === 'string' && item.codexHome.trim()
           ? item.codexHome.trim()
           : join(PROFILES_DIR, id)
@@ -210,6 +246,7 @@ export function readCodexAccountsStore(): CodexAccountsStore {
         accounts.push({ id, label, codexHome, ...(item.locked === true ? { locked: true } : {}) })
       }
     }
+    if (!seen.has('default')) accounts.unshift({ ...DEFAULT_ACCOUNT })
     if (typeof parsed.activeId === 'string' && seen.has(parsed.activeId)) {
       activeId = parsed.activeId
     }
@@ -223,7 +260,40 @@ export function readCodexAccountsStore(): CodexAccountsStore {
 }
 
 export function saveCodexAccountsStore(store: CodexAccountsStore): boolean {
-  return ensureWrite(ACCOUNTS_PATH, JSON.stringify(store, null, 2) + '\n')
+  const temp = `${ACCOUNTS_PATH}.${randomUUID()}.tmp`
+  try {
+    mkdirSync(DATA_DIR, { recursive: true })
+    writeFileSync(temp, JSON.stringify(store, null, 2) + '\n', 'utf8')
+    renameSync(temp, ACCOUNTS_PATH)
+    return true
+  } catch {
+    try { rmSync(temp, { force: true }) } catch {}
+    return false
+  }
+}
+
+export function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === 'string')
+}
+
+export function accountsInOrder<T extends { id: string }>(accounts: T[], order: string[]): T[] {
+  const remaining = new Map(accounts.map(account => [account.id, account]))
+  const ordered: T[] = []
+  for (const id of order) {
+    const account = remaining.get(id)
+    if (account) {
+      ordered.push(account)
+      remaining.delete(id)
+    }
+  }
+  return [...ordered, ...remaining.values()]
+}
+
+export function reorderCodexAccounts(order: string[]): { ok: boolean; store: CodexAccountsStore } {
+  const store = readCodexAccountsStore()
+  store.accounts = accountsInOrder(store.accounts, order)
+  store.accounts.forEach((account, i) => { account.label = `#${i + 1}` })
+  return { ok: saveCodexAccountsStore(store), store }
 }
 
 export function addCodexAccount(): { ok: boolean; account?: CodexProfileConfig; store: CodexAccountsStore } {
@@ -432,8 +502,8 @@ export function toggleWriteDefault(lang: Lang = 'en'): { ok: boolean; defaultOn:
   }
 }
 
-export function saveRouterConfig(cfg: RouterConfig): boolean {
-  return ensureWrite(CONFIG_PATH, JSON.stringify(cfg, null, 2) + '\n')
+export function saveRouterConfig(cfg: Partial<RouterConfig>): boolean {
+  return writeJsonAtomic(CONFIG_PATH, cfg)
 }
 
 const INTERNAL_SYSTEM_PREFIX = /^The following is a <SYSTEM_MESSAGE>\b/i
@@ -562,18 +632,38 @@ export function readRecentSessions(): RecentSession[] {
 
 const STALE_RUNNING_MS = 15 * 60 * 1000
 
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return Boolean(err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === 'EPERM')
+  }
+}
+
 export function readRunningTasks(): RunningTask[] {
   try {
     const arr = JSON.parse(readFileSync(RUNNING_PATH, 'utf8'))
     if (!Array.isArray(arr)) return []
     const now = Date.now()
-    return arr.filter(
-      (item): item is RunningTask =>
-        Boolean(item) &&
-        typeof item.id === 'string' &&
-        typeof item.startedAt === 'number' &&
-        now - item.startedAt < STALE_RUNNING_MS,
+    const alive = arr.filter(
+      (item): item is RunningTask => {
+        if (!item || typeof item.id !== 'string' || typeof item.startedAt !== 'number') return false
+        if (now - item.startedAt >= STALE_RUNNING_MS) return false
+        if (typeof item.pid === 'number' && Number.isInteger(item.pid) && item.pid > 0 && !isPidAlive(item.pid)) {
+          return false
+        }
+        return true
+      },
     )
+    if (alive.length !== arr.length) {
+      try {
+        writeFileSync(RUNNING_PATH, JSON.stringify(alive), 'utf8')
+      } catch {
+        // non-fatal
+      }
+    }
+    return alive
   } catch {
     return []
   }
@@ -607,20 +697,126 @@ export function cancelRunningTaskById(runId: string): { ok: boolean; killed: boo
   return { ok: true, killed }
 }
 
-export function setReservePercentConfig(pct: number): number {
-  const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(90, Math.round(pct))) : 20
-  let cur: Record<string, unknown> = {}
+function readJsonObject(path: string): Record<string, unknown> {
   try {
-    const parsed = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'))
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) cur = parsed
-  } catch {
-    // start fresh
+    const parsed = JSON.parse(readFileSync(path, 'utf8'))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+  } catch {}
+  return {}
+}
+
+export function isTokenScope(value: unknown): value is NonNullable<UiPrefs['tokenScope']> {
+  return value === 'session' || value === 'account' || value === 'all' || value === 'history'
+}
+
+export function readUiPrefs(): UiPrefs {
+  const raw = readJsonObject(UI_PREFS_PATH)
+  const prefs: UiPrefs = {}
+  if (typeof raw.lang === 'string') prefs.lang = raw.lang
+  if (isStringArray(raw.cardOrder)) prefs.cardOrder = raw.cardOrder
+  if (isTokenScope(raw.tokenScope)) prefs.tokenScope = raw.tokenScope
+  for (const key of ['minimalMode', 'codexCompact', 'agyCompact', 'claudeCompact'] as const) {
+    if (typeof raw[key] === 'boolean') prefs[key] = raw[key]
   }
+  const map = raw.codexCompactMap
+  if (map && typeof map === 'object' && !Array.isArray(map)) {
+    prefs.codexCompactMap = Object.fromEntries(Object.entries(map).filter(([, v]) => typeof v === 'boolean'))
+  }
+  return prefs
+}
+
+export function writeUiPrefs(patch: UiPrefs): boolean {
+  return writeJsonAtomic(UI_PREFS_PATH, { ...readJsonObject(UI_PREFS_PATH), ...patch })
+}
+
+export function clampReservePercent(pct: unknown): number {
+  return typeof pct === 'number' && Number.isFinite(pct) ? Math.max(0, Math.min(100, Math.round(pct))) : 30
+}
+
+export function readReservePercentConfig(): number {
+  return clampReservePercent(readJsonObject(CONFIG_PATH).reserve_percent)
+}
+
+export { readReservePercentConfig as readReservePercent }
+
+export function setReservePercentConfig(pct: number): number {
+  const clamped = clampReservePercent(pct)
+  saveRouterConfig({ ...readJsonObject(CONFIG_PATH), reserve_percent: clamped })
+  return clamped
+}
+
+export function readAccountStrategy(): AccountStrategy {
+  return readJsonObject(CONFIG_PATH).account_strategy === 'sticky' ? 'sticky' : 'smart'
+}
+
+export function toggleAccountStrategy(lang: Lang): { strategy: AccountStrategy; message: string } {
+  const cfg = readJsonObject(CONFIG_PATH)
+  const current = cfg.account_strategy === 'sticky' ? 'sticky' : 'smart'
+  const strategy = current === 'smart' ? 'sticky' : 'smart'
+  const ok = saveRouterConfig({ ...cfg, account_strategy: strategy })
+  const notices = {
+    en: ['Smart account routing enabled.', 'Using the active account first.', 'Could not save the account strategy.'],
+    vi: ['Đã bật định tuyến tài khoản thông minh.', 'Đã ưu tiên tài khoản đang hoạt động.', 'Không thể lưu chiến lược chọn tài khoản.'],
+    zh: ['已启用智能账户路由。', '已优先使用当前账户。', '无法保存账户路由策略。'],
+    es: ['Selección inteligente de cuentas activada.', 'Se dará prioridad a la cuenta activa.', 'No se pudo guardar la estrategia de selección de cuentas.'],
+    fr: ['Le routage intelligent des comptes est activé.', 'Le compte actif sera utilisé en priorité.', 'Impossible d’enregistrer la stratégie de sélection des comptes.'],
+  }[lang]
+  if (!ok) return { strategy: current, message: notices[2] }
+  return { strategy, message: notices[strategy === 'smart' ? 0 : 1] }
+}
+
+interface SessionAccounts {
+  sessions: Record<string, { accountId: string; updatedAt: number }>
+  cooldowns: Record<string, number>
+  inFlight?: Array<{ pid: number; accountId: string; session: string; startedAt: number }>
+}
+
+function readSessionAccounts(): SessionAccounts {
+  try {
+    const stored = JSON.parse(readFileSync(SESSION_ACCOUNTS_PATH, 'utf8'))
+    return { sessions: stored.sessions || {}, cooldowns: stored.cooldowns || {}, inFlight: stored.inFlight }
+  } catch {}
+  return { sessions: {}, cooldowns: {} }
+}
+
+export function readSessionAccountId(sessionId: string): string {
+  const pin = readSessionAccounts().sessions[sessionId]
+  return typeof pin?.accountId === 'string' && pin.updatedAt > Date.now() - SESSION_MAX_AGE ? pin.accountId : ''
+}
+
+export function pinSessionAccount(sessionId: string, accountId: string): void {
+  if (!sessionId || !accountId) return
+  // Both writers acquire the same exclusive staging file and publish it by rename.
+  const lock = SESSION_ACCOUNTS_PATH + '.lock'
   try {
     mkdirSync(DATA_DIR, { recursive: true })
-    writeFileSync(CONFIG_PATH, JSON.stringify({ ...cur, reserve_percent: clamped }, null, 2) + '\n', 'utf8')
+    const deadline = Date.now() + 2000
+    for (;;) {
+      try {
+        writeFileSync(lock, '', { flag: 'wx' })
+        break
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST' || Date.now() >= deadline) return
+        if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > 60000) {
+          rmSync(lock, { force: true })
+        }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+      }
+    }
+    try {
+      const store = readSessionAccounts()
+      const now = Date.now()
+      const recent = Object.entries(store.sessions)
+        .filter(([id, pin]) => id !== sessionId && pin?.updatedAt > now - SESSION_MAX_AGE)
+        .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+      store.sessions = { [sessionId]: { accountId, updatedAt: now }, ...Object.fromEntries(recent.slice(0, 49)) }
+      writeFileSync(lock, JSON.stringify(store) + '\n', 'utf8')
+      renameSync(lock, SESSION_ACCOUNTS_PATH)
+    } catch (err) {
+      rmSync(lock, { force: true })
+      throw err
+    }
   } catch {
-    // non-fatal
+    // Pinning is best effort.
   }
-  return clamped
 }

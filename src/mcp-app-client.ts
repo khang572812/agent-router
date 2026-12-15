@@ -1,5 +1,6 @@
 import { App, applyDocumentTheme, applyHostStyleVariables } from '@modelcontextprotocol/ext-apps'
 import { WEBVIEW_STRINGS } from './i18n'
+import { allowedExternalUrl } from './ui/types'
 
 declare global {
   interface Window {
@@ -62,7 +63,7 @@ async function callAction(args: Record<string, unknown>, isPoll = false): Promis
     const res = await app.callServerTool({
       name: 'codex_router_app_action',
       arguments: payload,
-    })
+    }, payload.action === 'updateCliTool' ? { timeout: 150000 } : undefined)
     applyResult(res, seq)
   } catch (err) {
     if (!isPoll && seq >= latestSeq && lastState) {
@@ -109,13 +110,8 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
     return
   }
   if (type === 'openExternalUrl') {
-    const url = typeof msg.url === 'string' ? msg.url : ''
-    if (
-      url.startsWith('https://platform.beeknoee.com') ||
-      url.startsWith('https://github.com/beeknoee/agent-router') ||
-      url.startsWith('https://github.com/upstash/context7') ||
-      url.startsWith('https://github.com/anthropics/skills')
-    ) {
+    const url = allowedExternalUrl(msg.url)
+    if (url) {
       try {
         await app.openLink({ url })
       } catch {
@@ -130,9 +126,12 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   const args: Record<string, unknown> = { action: type }
   if (msg.sessionId !== undefined) args.sessionId = msg.sessionId
   if (msg.scope !== undefined) args.scope = msg.scope
+  if (msg.tool !== undefined) args.tool = msg.tool
   if (msg.lang !== undefined) args.lang = msg.lang
   if (msg.card !== undefined) args.card = msg.card
+  if (Array.isArray(msg.order)) args.order = msg.order
   if (msg.compact !== undefined) args.compact = msg.compact
+  if (msg.enabled !== undefined) args.enabled = msg.enabled
   if (msg.accountId !== undefined) args.accountId = msg.accountId
   if (msg.baseUrl !== undefined) args.baseUrl = msg.baseUrl
   if (msg.apiKey !== undefined) args.apiKey = msg.apiKey
@@ -143,6 +142,7 @@ async function dispatchMessage(msg: Record<string, unknown>): Promise<void> {
   if (msg.show !== undefined) args.show = msg.show
   if (msg.addonId !== undefined) args.addonId = msg.addonId
   if (msg.enable !== undefined) args.enable = msg.enable
+  if (msg.routing !== undefined) args.routing = msg.routing
   await callAction(args, false)
 }
 

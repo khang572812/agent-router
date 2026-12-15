@@ -1,4 +1,4 @@
-import { EXTRA_HOST_STRINGS, EXTRA_WEBVIEW_STRINGS, UI_NEW_STRINGS, UPGRADE4_STRINGS, UPGRADE5_STRINGS, UPGRADE6_STRINGS } from './i18n-locales'
+import { EXTRA_HOST_STRINGS, EXTRA_WEBVIEW_STRINGS, UI_NEW_STRINGS, UPGRADE4_STRINGS, UPGRADE5_STRINGS, UPGRADE6_STRINGS, UPGRADE7_STRINGS, UPGRADE8_STRINGS, UPGRADE9_STRINGS } from './i18n-locales'
 
 export type Lang = 'en' | 'vi' | 'zh' | 'es' | 'fr'
 
@@ -176,6 +176,7 @@ export const WEBVIEW_STRINGS = {
     updatedAtTip: 'Updated at ',
     accountLabel: 'Account: ',
     planLabel: 'Plan: ',
+    subscriptionExpiresLabel: 'Plan expires: ',
     accountApiKey: 'Signed in via API Key',
     accountSignedIn: 'Signed in',
     accountNotSignedIn: 'Not signed in',
@@ -254,7 +255,7 @@ export const WEBVIEW_STRINGS = {
     rowTotal: 'Total',
     freshFormula: 'Fresh = max(0, input − cached) + output.',
 
-    sectionSwitches: 'Codex Control Switches',
+    sectionSwitches: 'Controls',
     swOffName: 'On / Off',
     swOffSub: 'Applies to all conversations',
     swOffTip: 'Toggle Codex delegation globally',
@@ -275,13 +276,16 @@ export const WEBVIEW_STRINGS = {
     swWriteDefaultLabel: 'Default',
     swWriteDefaultTip: 'Always enable Write mode for new conversations (from the very first message)',
 
-    sectionTokens: 'Codex Tokens',
+    sectionTokens: 'Tokens',
     tabSession: 'Chat',
     tabAll: 'All',
     ...UI_NEW_STRINGS.en,
     ...UPGRADE4_STRINGS.en,
     ...UPGRADE5_STRINGS.en,
     ...UPGRADE6_STRINGS.en,
+    ...UPGRADE7_STRINGS.en,
+    ...UPGRADE8_STRINGS.en,
+    ...UPGRADE9_STRINGS.en,
   },
   vi: {
     loading: 'Đang tải dữ liệu Agent Router...',
@@ -292,6 +296,7 @@ export const WEBVIEW_STRINGS = {
     updatedAtTip: 'Cập nhật lúc ',
     accountLabel: 'Tài khoản: ',
     planLabel: 'Gói: ',
+    subscriptionExpiresLabel: 'Hết hạn gói: ',
     accountApiKey: 'Đăng nhập bằng API Key',
     accountSignedIn: 'Đã đăng nhập',
     accountNotSignedIn: 'Chưa đăng nhập',
@@ -370,7 +375,7 @@ export const WEBVIEW_STRINGS = {
     rowTotal: 'Tổng',
     freshFormula: 'Token mới = max(0, input − cached) + output.',
 
-    sectionSwitches: 'Công tắc điều khiển Codex',
+    sectionSwitches: 'Điều khiển',
     swOffName: 'Bật / tắt',
     swOffSub: 'Áp dụng mọi hội thoại',
     swOffTip: 'Bật/tắt giao việc cho Codex',
@@ -391,13 +396,16 @@ export const WEBVIEW_STRINGS = {
     swWriteDefaultLabel: 'Mặc định',
     swWriteDefaultTip: 'Luôn bật Chế độ Sửa cho mọi phiên chat mới (ngay từ câu đầu tiên)',
 
-    sectionTokens: 'Token Codex',
+    sectionTokens: 'Token',
     tabSession: 'Hội thoại',
     tabAll: 'Tất cả',
     ...UI_NEW_STRINGS.vi,
     ...UPGRADE4_STRINGS.vi,
     ...UPGRADE5_STRINGS.vi,
     ...UPGRADE6_STRINGS.vi,
+    ...UPGRADE7_STRINGS.vi,
+    ...UPGRADE8_STRINGS.vi,
+    ...UPGRADE9_STRINGS.vi,
   },
   zh: {
     ...EXTRA_WEBVIEW_STRINGS.zh,
@@ -405,6 +413,9 @@ export const WEBVIEW_STRINGS = {
     ...UPGRADE4_STRINGS.zh,
     ...UPGRADE5_STRINGS.zh,
     ...UPGRADE6_STRINGS.zh,
+    ...UPGRADE7_STRINGS.zh,
+    ...UPGRADE8_STRINGS.zh,
+    ...UPGRADE9_STRINGS.zh,
   },
   es: {
     ...EXTRA_WEBVIEW_STRINGS.es,
@@ -412,6 +423,9 @@ export const WEBVIEW_STRINGS = {
     ...UPGRADE4_STRINGS.es,
     ...UPGRADE5_STRINGS.es,
     ...UPGRADE6_STRINGS.es,
+    ...UPGRADE7_STRINGS.es,
+    ...UPGRADE8_STRINGS.es,
+    ...UPGRADE9_STRINGS.es,
   },
   fr: {
     ...EXTRA_WEBVIEW_STRINGS.fr,
@@ -419,5 +433,8 @@ export const WEBVIEW_STRINGS = {
     ...UPGRADE4_STRINGS.fr,
     ...UPGRADE5_STRINGS.fr,
     ...UPGRADE6_STRINGS.fr,
+    ...UPGRADE7_STRINGS.fr,
+    ...UPGRADE8_STRINGS.fr,
+    ...UPGRADE9_STRINGS.fr,
   },
 } as const

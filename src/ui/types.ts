@@ -1,12 +1,17 @@
 import type { Lang, WEBVIEW_STRINGS } from '../i18n'
 import type { AddonId, AddonKind, AddonState } from '../addons'
-import type { BeeAccountInfo, BeeApiMode, BeeApiPublicState, BeeTestResult } from '../bee-api'
+import type { BeeAccountInfo, BeeApiMode, BeeApiPublicState as BackendBeeState, BeeTestResult } from '../bee-api'
+import type { ClaudeCliPublicState } from '../claude-cli'
+import type { UpdatesSnapshot } from '../updates'
+import type { BeeModelRouting, CodexModelOption, CodexModelRouting } from '../routing'
 import type {
   AgyBucket,
   AgyLimits,
   CodexAccountInfo,
   CodexAccountSlot,
   CodexCliStatus,
+  LedgerSummary,
+  RecentCall,
   TokenRow,
 } from '../metrics'
 import type {
@@ -25,7 +30,9 @@ export type {
   AgyLimits,
   BeeAccountInfo,
   BeeApiMode,
-  BeeApiPublicState,
+  BeeModelRouting,
+  CodexModelOption,
+  CodexModelRouting,
   BeeTestResult,
   CodexAccountInfo,
   CodexAccountSlot,
@@ -43,14 +50,38 @@ export type WebviewStrings = Record<keyof (typeof WEBVIEW_STRINGS)['en'], string
 export type I18nBundle = Record<Lang, WebviewStrings>
 export type PostMessageFn = (msg: Record<string, unknown>) => void
 
+export function allowedExternalUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  try {
+    const url = new URL(value)
+    if (url.username || url.password || url.protocol !== 'https:') return
+    if (['https://platform.beeknoee.com', 'https://nodejs.org', 'https://docs.anthropic.com'].includes(url.origin)) {
+      return url.href
+    }
+    const repos = ['/beeknoee/agent-router', '/upstash/context7', '/anthropics/skills', '/openai/codex']
+    if (url.origin === 'https://github.com' && repos.some(repo => url.pathname === repo || url.pathname.startsWith(repo + '/'))) {
+      return url.href
+    }
+  } catch {
+    return
+  }
+}
+
+export type BeeApiPublicState = Omit<BackendBeeState, 'routing'> & { routing?: BeeModelRouting }
+
 export interface PanelData {
   lang: Lang
+  cardOrder?: string[]
   codexStatus: CodexCliStatus
+  claudeCli?: ClaudeCliPublicState
   codexAccount?: CodexAccountInfo
+  codexRouting?: CodexModelRouting
+  codexModels?: CodexModelOption[]
   codexAccounts?: CodexAccountSlot[]
   activeAccountId?: string
   refreshing?: boolean
   offState: OffState
+  accountStrategy?: 'smart' | 'sticky'
   guardOn: boolean
   reservePercent: number
   selectedSessionId: string
@@ -66,7 +97,11 @@ export interface PanelData {
   beeApi?: BeeApiPublicState
   beeTestResult?: BeeTestResult
   addons?: AddonState[]
-  tokenScope: 'session' | 'account' | 'all'
+  tokenScope: 'session' | 'account' | 'all' | 'history'
+  tokensByScope?: { session: LedgerSummary; account: LedgerSummary; all: LedgerSummary }
+  tokens?: LedgerSummary
+  updates?: UpdatesSnapshot
+  recentCalls?: RecentCall[]
   running: RunningTask[]
   authBusy: 'idle' | 'login' | 'logout'
   authAccountId?: string
@@ -84,7 +119,9 @@ export interface PanelData {
   }
   notice?: string
   updatedAt: number
+  minimalMode?: boolean
   codexCompact?: boolean
+  claudeCompact?: boolean
   agyCompact?: boolean
   codexCompactMap?: Record<string, boolean>
 }
